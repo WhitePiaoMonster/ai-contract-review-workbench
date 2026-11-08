@@ -1,0 +1,16 @@
+# Local sensitive/reference materials and generated delivery artifacts
+/公司制度/
+/Workflow-law_check-draft-5848/
+/image*.png
+*.zip
+*.pdf
+*.docx
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+node_modules/
+/.local/
+# Internal policy extracts require a separate publication decision
+/AI合同审查工作台_面试作品集/data/
