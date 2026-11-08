@@ -2,9 +2,11 @@
 
 > **2026-11-08 最新路线决定（优先于下文历史扣子任务）**：产品负责人已明确放弃扣子路线，改为项目内本地 skill/tool。优先级仍为 P0-1 企业分支语义与主体修复 → P0-2 结构化输出 → P0-3 本地服务及真实 API → P1-1 第 0 步。项目完成后使用 GitHub 管理，仓库及可见性待确定；尚未初始化或上传。
 >
-> **当前执行状态**：本地 P0-1 规格见根目录 `TASK-P0-1-local.md`。DeepSeek 派单尚未启动：桥接器只允许 `D:\APP\DeepSeekCodexBridge\worktrees\<名称>` 下的独立 Git worktree，当前项目不是 Git 仓库。等待产品负责人决定配置执行接入或改由 Codex 实现。尚无本地 P0-1 实现，不能记为已修复。原始工作流仅作只读历史参考，不再生成修正版 YAML。
+> **当前执行状态**：本地 P0-1 企业信息步骤已由 DeepSeek 实现，负责人退回一轮收紧来源 schema 后验收通过。新增项目内 `skills/contract-review-local/SKILL.md`、`tools/contract_review_local.mjs`、`tests/contract_review_local.test.mjs`。只做显式主体与人工提供来源的格式校验和确定性汇总，不联网、不代表真实企业查询或完整合同审查。原始工作流仅作只读历史参考，不再生成修正版 YAML。
 >
-> **本轮检查边界**：Node 函数级检查确认现有前端对 `result_json` 解包、非法 issues 类型、引用校验及 rawOutput 导出声明存在缺口；这些留待 P0-2。现有 zip 实际枚举为 38 个文件，与下文历史 46 个基线不一致。Python 命令指向无法启动的 Windows 应用别名；PATH 未找到 Pandoc/LibreOffice。数据生成、Tool CLI、文档构建及浏览器回归本轮未运行；历史已验证项不代表本轮复验。
+> **本轮检查边界**：负责人在 D 盘项目运行 Node 原定命令，29/29 测试通过。使用内置 Python 在 D 盘隔离副本验证制度生成数量和原 Tool 的会议/线上/冲突路径及 CLI，通过且未修改正式数据。文档构建在隔离副本尝试，启动 Pandoc 时因程序缺失失败；PATH 同样未找到 LibreOffice，既有 Word/PDF 未刷新。Skill quick_validate 因缺少 PyYAML 未完成，已人工审查 frontmatter 和指令边界。前端缺口留待 P0-2，本轮浏览器未回归、真实 API 未运行。交付 zip 历史实际为 38 文件，本轮加入三个文件后为 41；下文 46 文件口径为历史误记。
+>
+> **本地接入与 Git**：已获产品负责人授权建立本地 Git 基线并调整 DeepSeek 接入；无 remote、未推送。桥接脚本 `D:\APP\DeepSeekCodexBridge\deepseek-bridge.cjs` 只为具名 `contract-review-p0-local` 增加精确工作目录映射，仍校验真实路径和独立 Git worktree；原脚本备份在项目 `.local/deepseek-bridge.before-p01.cjs`。工作副本位于 `C:\Users\JCJia\.codex\worktrees\contract-review-p0-local\AI合同审查工作台`，仅含文本基线和本任务三个文件。当前已连接的 MCP 进程可能仍加载旧脚本；本轮通过新进程调用同一桥接协议执行，状态及结果均由 DeepSeek 工具读取。项目 `.local` 仅用于本地配置、验证与备份，不入 Git/zip。后续任务仍须一张一张派发。
 
 > 交接日期：2026-11-08  
 > 当前版本：v1.1（合同审查 + 合同评审流程指引）  
