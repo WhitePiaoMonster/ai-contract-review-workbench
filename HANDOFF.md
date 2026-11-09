@@ -1,5 +1,11 @@
 # Codex 交接文档：AI 合同审查工作台面试作品集
 
+> **2026-11-09 P0-2 验收记录**：DeepSeek 任务 `contract-local-p02-20261108-01` 已交付。结构化契约统一为 `result_json / markdown / url / meta`。本地 CLI 与单文件 Demo 使用同一规范化逻辑。引用逐字匹配，未命中标为待核验并降置信度，高风险要求人工复核。异常结果保留可读原文并显示待核验，两种 Markdown 导出保留标准声明。
+>
+> **验证**：Node 51 项通过，当前沙箱需使用 `--test-isolation=none`。离线无头 Edge 在 390px 下验证 9 条问题（4 高 / 4 中 / 1 低）、9 个原文高亮、9 条页边注、无横向溢出、无控制台错误和下载声明。zip 共 45 文件，内容逐项核对，解压后测试通过。文档构建环境仍缺 Pandoc / LibreOffice，Skill 自动校验缺 PyYAML，既有生成物沿用。真实模型及 API 待 P0-3。
+>
+> **GitHub 节点**：产品负责人已确认 P0-2 验收后首次推送到 `WhitePiaoMonster/ai-contract-review-workbench` 私有仓库。首推范围为已审阅的本地源文件、虚构 Demo 和测试。P0-3、P1-1 及最终验收通过后标记 `v1.0`。
+
 > **2026-11-08 最新路线决定（优先于下文历史扣子任务）**：产品负责人已明确放弃扣子路线，改为项目内本地 skill/tool。优先级仍为 P0-1 企业分支语义与主体修复 → P0-2 结构化输出 → P0-3 本地服务及真实 API → P1-1 第 0 步。项目完成后使用 GitHub 管理，仓库及可见性待确定；尚未初始化或上传。
 >
 > **当前执行状态**：本地 P0-1 企业信息步骤已由 DeepSeek 实现，负责人退回一轮收紧来源 schema 后验收通过。新增项目内 `skills/contract-review-local/SKILL.md`、`tools/contract_review_local.mjs`、`tests/contract_review_local.test.mjs`。只做显式主体与人工提供来源的格式校验和确定性汇总，不联网、不代表真实企业查询或完整合同审查。原始工作流仅作只读历史参考，不再生成修正版 YAML。

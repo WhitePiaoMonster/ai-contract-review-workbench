@@ -1,0 +1,343 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "contract_review_result.schema.json",
+  "title": "本地合同初审结果契约",
+  "description": "本地规范化后的外层契约。result_json 与 markdown 均由同一份规范化数据生成；内外 meta 内容必须一致。所有合同、企业、问题与引用材料均应为虚构或已脱敏内容。",
+  "type": "object",
+  "required": ["result_json", "markdown", "url", "meta"],
+  "additionalProperties": false,
+  "properties": {
+    "result_json": { "$ref": "#/$defs/result" },
+    "markdown": {
+      "type": "string",
+      "minLength": 1,
+      "description": "由 result_json 生成的 Markdown，必须包含标准声明；不直接采用上游 markdown。"
+    },
+    "url": {
+      "type": "string",
+      "pattern": "^(?:|https?://[^\\s]+)$",
+      "description": "仅允许空字符串或安全 http(s) 链接；javascript:、data:、file: 等协议必须丢弃。"
+    },
+    "meta": {
+      "$ref": "#/$defs/meta",
+      "description": "必须与 result_json.meta 内容一致。"
+    }
+  },
+  "$defs": {
+    "result": {
+      "type": "object",
+      "required": [
+        "issues",
+        "summary",
+        "old_law",
+        "counterparty",
+        "meta",
+        "disclaimer"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "issues": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/issue" },
+          "description": "按 high/medium/low 排序，统计由实际条目计算。"
+        },
+        "summary": { "$ref": "#/$defs/summary" },
+        "old_law": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/old_law" }
+        },
+        "counterparty": {
+          "oneOf": [
+            { "type": "null" },
+            { "$ref": "#/$defs/counterparty" }
+          ],
+          "description": "无企业信息时为 null；不得把未获取维度改写成空记录。"
+        },
+        "meta": { "$ref": "#/$defs/meta" },
+        "disclaimer": {
+          "type": "string",
+          "minLength": 1,
+          "description": "必须保留标准声明，上游自定义免责声明不能替换或弱化。"
+        },
+        "contract": { "$ref": "#/$defs/contract" },
+        "task_id": { "type": "string", "minLength": 1 },
+        "raw_text": {
+          "type": "string",
+          "description": "无法结构化时保留的可读原始文本；仅用于降级展示。"
+        },
+        "error": { "$ref": "#/$defs/error" }
+      }
+    },
+    "issue": {
+      "type": "object",
+      "required": [
+        "id",
+        "severity",
+        "title",
+        "category",
+        "clause_ref",
+        "quote",
+        "analysis",
+        "suggestion",
+        "confidence",
+        "quote_verified",
+        "needs_human_review"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "description": "同一结果内唯一；重复 id 必须去重，避免 DOM 冲突。"
+        },
+        "severity": { "enum": ["high", "medium", "low"] },
+        "title": { "type": "string", "minLength": 1 },
+        "category": { "type": "string", "minLength": 1 },
+        "clause_ref": { "type": "string", "minLength": 1 },
+        "quote": { "type": "string" },
+        "analysis": { "type": "string" },
+        "suggestion": { "type": "string" },
+        "confidence": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1,
+          "description": "必须是有限数字。未核验引用时不得超过 0.49；不得接受 NaN 或字符串。"
+        },
+        "quote_verified": {
+          "type": "boolean",
+          "description": "仅当非空 quote 在 contract_text 中逐字匹配时为 true。"
+        },
+        "needs_human_review": {
+          "type": "boolean",
+          "description": "high 一律为 true；引用未核验时也为 true。"
+        },
+        "quote_start": {
+          "oneOf": [
+            { "type": "integer", "minimum": 0 },
+            { "type": "null" }
+          ],
+          "description": "首次匹配的 UTF-16 起始位置；未匹配为 null。"
+        },
+        "quote_end": {
+          "oneOf": [
+            { "type": "integer", "minimum": 0 },
+            { "type": "null" }
+          ],
+          "description": "首次匹配的 UTF-16 结束位置（不含）；未匹配为 null。"
+        }
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["risk_level", "one_liner", "counts"],
+      "additionalProperties": false,
+      "properties": {
+        "risk_level": {
+          "enum": ["high", "medium", "low", "unknown"],
+          "description": "由实际 issues 与完整性计算；输入 summary.risk_level 不得掩盖 high。不完整结果除已知 high 外使用 unknown。"
+        },
+        "one_liner": { "type": "string", "minLength": 1 },
+        "counts": { "$ref": "#/$defs/counts" }
+      }
+    },
+    "counts": {
+      "type": "object",
+      "required": ["high", "medium", "low", "total"],
+      "additionalProperties": false,
+      "properties": {
+        "high": { "type": "integer", "minimum": 0 },
+        "medium": { "type": "integer", "minimum": 0 },
+        "low": { "type": "integer", "minimum": 0 },
+        "total": { "type": "integer", "minimum": 0 }
+      }
+    },
+    "old_law": {
+      "type": "object",
+      "required": ["law", "quote", "note", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "law": { "type": "string", "minLength": 1 },
+        "quote": { "type": "string" },
+        "note": { "type": "string", "minLength": 1 },
+        "status": { "enum": ["repealed", "amended", "needs_review"] }
+      }
+    },
+    "contract": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "title": { "type": "string", "minLength": 1 },
+        "party_a": { "type": "string", "minLength": 1 },
+        "party_b": { "type": "string", "minLength": 1 },
+        "stance": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "minLength": 1 }
+      }
+    },
+    "counterparty": {
+      "type": "object",
+      "required": [
+        "name",
+        "credit_code",
+        "registration_status",
+        "legal_rep",
+        "registered_capital",
+        "established_date",
+        "address",
+        "registration_data",
+        "abnormal",
+        "abnormal_status",
+        "abnormal_reason",
+        "abnormal_note",
+        "tax_credit",
+        "tax_credit_status",
+        "tax_credit_reason",
+        "annual_reports",
+        "annual_reports_status",
+        "annual_reports_summary",
+        "annual_reports_reason",
+        "sources",
+        "not_acquired",
+        "boundary_note"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string" },
+        "credit_code": { "type": "string" },
+        "registration_status": { "type": "string" },
+        "legal_rep": { "type": "string" },
+        "registered_capital": { "type": "string" },
+        "established_date": { "type": "string" },
+        "address": { "type": "string" },
+        "registration_data": {
+          "type": "object",
+          "additionalProperties": { "type": "string" },
+          "description": "保留 P0-1 工商登记原始字段，供人工核对。"
+        },
+        "abnormal": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/abnormal_record" }
+        },
+        "abnormal_status": { "$ref": "#/$defs/dimension_status" },
+        "abnormal_reason": { "type": "string" },
+        "abnormal_note": { "type": "string" },
+        "tax_credit": { "type": "string" },
+        "tax_credit_status": { "$ref": "#/$defs/dimension_status" },
+        "tax_credit_reason": { "type": "string" },
+        "annual_reports": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/annual_report_record" }
+        },
+        "annual_reports_status": { "$ref": "#/$defs/dimension_status" },
+        "annual_reports_summary": { "type": "string" },
+        "annual_reports_reason": { "type": "string" },
+        "sources": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/source" }
+        },
+        "not_acquired": {
+          "type": "object",
+          "required": ["abnormal", "tax_credit"],
+          "additionalProperties": false,
+          "properties": {
+            "abnormal": { "$ref": "#/$defs/dimension" },
+            "tax_credit": { "$ref": "#/$defs/dimension" }
+          },
+          "description": "兼容 P0-1 的 not_acquired；未获取维度不得显示为无记录。"
+        },
+        "boundary_note": { "type": "string", "minLength": 1 },
+        "status": { "type": "string" },
+        "company": { "type": "string" }
+      }
+    },
+    "abnormal_record": {
+      "type": "object",
+      "required": ["reason", "date", "authority", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "reason": { "type": "string" },
+        "date": { "type": "string" },
+        "authority": { "type": "string" },
+        "status": { "type": "string" }
+      }
+    },
+    "annual_report_record": {
+      "type": "object",
+      "required": ["year", "note", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "year": { "type": "integer", "minimum": 1900, "maximum": 2100 },
+        "note": { "type": "string" },
+        "source": { "type": "string" }
+      }
+    },
+    "source": {
+      "type": "object",
+      "required": ["name", "status"],
+      "additionalProperties": false,
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "status": { "type": "string", "minLength": 1 },
+        "source": { "type": "string" },
+        "queried_at": { "type": "string" },
+        "reason": { "type": "string" }
+      }
+    },
+    "dimension": {
+      "type": "object",
+      "required": ["status", "reason"],
+      "additionalProperties": false,
+      "properties": {
+        "status": { "$ref": "#/$defs/dimension_status" },
+        "reason": { "type": "string" }
+      }
+    },
+    "dimension_status": {
+      "enum": [
+        "records",
+        "empty",
+        "available",
+        "not_acquired",
+        "not_configured",
+        "error",
+        "unknown"
+      ]
+    },
+    "meta": {
+      "type": "object",
+      "required": ["schema_version", "partial", "warnings"],
+      "additionalProperties": false,
+      "properties": {
+        "schema_version": { "const": "contract-review-local.result.v1" },
+        "partial": {
+          "type": "boolean",
+          "description": "存在缺失、非法、原文降级或引用未核验时为 true。"
+        },
+        "warnings": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Z][A-Z0-9_]*$"
+          },
+          "description": "安全代码，不包含原始正文、异常堆栈或凭据。"
+        },
+        "workflow": { "type": "string", "minLength": 1 },
+        "prompt": { "type": "string", "minLength": 1 },
+        "model": { "type": "string", "minLength": 1 },
+        "duration_ms": { "type": "number", "minimum": 0 },
+        "mode": { "enum": ["demo", "api", "unknown"] }
+      },
+      "description": "workflow/prompt/model/duration_ms 仅在输入实际提供时保留；不得伪造模型、版本或耗时。"
+    },
+    "error": {
+      "type": "object",
+      "required": ["code", "message"],
+      "additionalProperties": false,
+      "properties": {
+        "code": { "type": "string", "pattern": "^[A-Z][A-Z0-9_]*$" },
+        "message": { "type": "string", "minLength": 1 }
+      },
+      "description": "仅用于 CLI 输入错误等安全错误 envelope，不包含原始输入或底层异常。"
+    }
+  }
+}

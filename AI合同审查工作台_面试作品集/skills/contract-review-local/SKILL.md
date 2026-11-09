@@ -1,17 +1,20 @@
 ---
 name: contract-review-local
-description: 本地合同初审中的企业信息步骤，校验显式企业主体与工商登记、年报来源的最小数据结构并输出确定性汇总；不联网，不推断经营异常或纳税信用。
+description: 本地合同初审中的企业信息与结果契约步骤：校验显式企业来源，规范化 result_json/markdown/url/meta，逐字核对引用并安全降级；不联网，不调用模型，不推断未获取的企业事实。
 ---
 
 # contract-review-local
 
 ## 适用范围
 
-本 Skill 只处理本地合同初审中的企业信息步骤：接收调用方显式提供的企业主体、
-工商登记（`registration`）和年报（`annual_reports`）来源，做确定性格式校验与汇总。
+本 Skill 处理本地合同初审中的两个确定性步骤：
 
-本步骤不负责常规合同审查、旧法初筛，也不调用真实企业 API。它不是完整合同审查
-系统，不包含全局安装或 MCP 注册，不生成扣子工作流。
+1. 企业信息步骤：接收调用方显式提供的企业主体、工商登记（`registration`）和年报（`annual_reports`）来源，做格式校验与汇总。
+2. 结果契约步骤：把模型或工作流产出的结果规范化为 `{result_json, markdown, url, meta}`，逐字核对引用、重算风险统计、追加标准声明并安全降级。
+
+本 Skill 不负责常规合同审查、旧法初筛，也不调用真实企业 API 或模型 API。它不是完整合同审查
+系统，不包含全局安装或 MCP 注册，不生成扣子工作流。本轮只做契约、展示与本地测试；真实模型/API
+尚未实现。
 
 ## 在作品集目录调用
 
@@ -59,6 +62,70 @@ node tools/contract_review_local.mjs --help
 CLI 从标准输入读取一个 JSON 对象，向标准输出写入一个 JSON。退出码 `0` 表示已
 生成结果（包括 `not_identified`、`not_configured`、`degraded`）；退出码 `1`
 表示参数、输入或处理失败，此时输出安全错误 JSON，不回显原输入。
+
+## P0-2 结果契约工具
+
+结果契约工具与 P0-1 企业信息工具分开调用。命令必须在
+`AI合同审查工作台_面试作品集/` 目录执行：
+
+```powershell
+node tools/normalize_contract_review.mjs --help
+'{"payload":{"issues":[],"old_law":[],"summary":{"one_liner":"未发现可明确判断的问题"}},"contract_text":"虚构合同正文"}' | node tools/normalize_contract_review.mjs
+```
+
+- 输入：`{payload, contract_text}`。`payload` 支持外层 `result_json`、旧 `result`、
+  裸结构化对象、JSON 字符串，以及传统 `output` / `output1` / `output2` 原文。
+- 输出：外层契约 `{result_json, markdown, url, meta}`。
+- Schema：`tools/contract_review_result.schema.json`。
+- 实现：`tools/contract_review_result.cjs`；Demo 内嵌同一份 UMD 源码，测试会比较
+  内嵌逻辑与源文件，禁止维护第二套规则。
+
+### 输出契约
+
+`result_json` 必有：
+
+- `issues[]`：`id`、`severity`（`high`/`medium`/`low`）、`title`、`category`、
+  `clause_ref`、`quote`、`analysis`、`suggestion`、`confidence`（0..1）、
+  `quote_verified`、`needs_human_review`，并附首次匹配的 `quote_start` /
+  `quote_end`（UTF-16，未匹配为 `null`）。
+- `summary`：`risk_level`（`high`/`medium`/`low`/`unknown`）、`one_liner`、
+  按实际 issue 计算的 `counts`。
+- `old_law[]`、`counterparty`、`meta`、`disclaimer`；可含 `contract`、
+  `task_id`、`raw_text`。
+- `meta` 至少含 `schema_version`、`partial`、安全警告代码 `warnings`；
+  `workflow` / `prompt` / `model` / `duration_ms` 只在输入实际提供时保留，
+  不得伪造模型、版本或耗时。外层 `meta` 与 `result_json.meta` 内容一致。
+
+### 引用与风险规则
+
+- 非空 `quote` 必须在 `contract_text` 中逐字匹配，才可 `quote_verified=true`；
+  `clause_ref` 存在不能替代原文核对。
+- 未匹配、缺原文、`quote` 为空：`quote_verified=false`、`confidence<=0.49`、
+  `needs_human_review=true`，展示“引用待核验”。
+- `high` 一律 `needs_human_review=true`。
+- `confidence` 只接受有限数字且在 0..1；字符串、`NaN`、越界值安全降级，
+  不能据此伪造高置信度。
+- 忽略输入伪造的统计；`risk_level` 由实际 issue 重算，输入 `summary.risk_level`
+  不得掩盖 `high`。不完整结果除已知 `high` 外使用 `unknown` 并标 `partial=true`；
+  完整、验证通过的空 `issues` 可以为 `low`，但仍保留声明。
+- 不得把“没有审查结果”写成“未发现问题”。
+
+### 降级、声明与链接
+
+- 未识别的对象、损坏数组、缺字段、原文 Markdown/文本都返回可读降级 envelope：
+  保留 `raw_text` 或已通过校验的条目，`partial=true`，风险待核验，不白屏。
+- `markdown` 由规范化结果生成，始终追加标准声明：
+  `AI 初审辅助，不构成法律意见。本结果仅用于合同初审和修改讨论，不替代执业律师审查或法律意见。`
+  上游 `markdown` 和自定义 `disclaimer` 不能替换或弱化标准声明。
+- `url` 只接受安全 `http(s)`；`javascript:`、`data:`、`file:` 等链接必须丢弃。
+- 重复 `id` 会去重，Demo 仍应使用唯一 DOM id。
+
+### 企业维度
+
+`counterparty` 可为 `null`。非空时保留现有展示字段，并兼容 P0-1 的
+`sources` / `not_acquired`。未获取或未配置的维度必须如实显示“未获取”或“未配置”，
+不能转换为空数组后显示“未查询到记录”。`empty` 只表示来源返回空记录，不等于无记录、
+无风险；`error` 不等于无风险。工商登记原始字段保留供人工核对。
 
 ## 输入边界
 
@@ -137,11 +204,26 @@ CLI 从标准输入读取一个 JSON 对象，向标准输出写入一个 JSON�
 - `disclaimer`：`AI 初审辅助，不构成法律意见`。
 - `purpose_boundary`：用途边界说明。
 
+结果契约步骤的输出额外包含标准声明：
+`AI 初审辅助，不构成法律意见。本结果仅用于合同初审和修改讨论，不替代执业律师审查或法律意见。`
+
 每个成功、降级和错误结果都保留 `AI 初审辅助，不构成法律意见`。向用户汇报时
 必须保留该声明，不得删除或改写成法律意见。
 
+## 证据边界
+
+- 不得跳过本工具自行编造 `confidence`、`quote_verified`、`needs_human_review`、
+  `risk_level`、旧法状态或企业事实。
+- 本工具只做本地规范化、逐字引用核对和展示，不是真实模型审查，也不判断条款法律效力。
+  真实模型/API 未运行；不得把本地规则模拟或规范化旧 Markdown 说成“已完成真实审查”。
+- 企业信息只来自调用方显式提供的数据；未获取、未配置、空记录和查询失败都必须如实说明，
+  不得推断为“无异常”或“无风险”。
+- `quote_verified=true` 只证明该字符串在本次 `contract_text` 中逐字出现，不证明条款真实、
+  完整或法律上有效；仍需人工复核。
+- 不得声称本 Skill 已全局安装、已注册 MCP 或已接入真实扣子工作流。
+
 ## 未实现范围
 
-常规合同审查模型调用、旧法初筛、真实企业 API、HTTP 服务、前端接入、完整
-`result_json` 契约、第 0 步、GitHub 发布和完整 P0 系统均未由本 Skill 实现。
-真实企业 API 未运行。扣子路线已放弃，本 Skill 不修改或生成扣子 YAML。
+常规合同审查模型调用、真实企业 API、HTTP 服务、PDF/Word 解析、浏览器端最终验收、
+第 0 步、GitHub 发布和完整 P0 系统均未由本 Skill 实现。真实模型/API 未运行。
+扣子路线已放弃，本 Skill 不修改或生成扣子 YAML。
