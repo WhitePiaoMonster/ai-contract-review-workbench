@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <html lang="zh-CN">
 <head>
+<link rel="icon" href="data:,">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>合同审查工作台 · AI 产品作品</title>
@@ -545,7 +546,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
   <nav class="topbar-actions" aria-label="全局操作">
     <a class="guide-link" href="合同评审流程指引.html">评审指引</a>
     <button data-open="history">历史</button>
-    <button data-open="settings">接入真实 API</button>
+    <button data-open="settings">本地真实模式</button>
     <button data-open="about">关于作品</button>
   </nav>
 </header>
@@ -560,7 +561,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
         <p class="lede">按你的立场审查条款，标出原文，给出改法，并整理成一份可以发给同事的审查意见。不是法律问答，是一次可复核的初审。</p>
 
         <div class="intake-sheet">
-          <div class="sheet-head"><strong>提交合同</strong><span>PDF / Word / TXT · 单文件不超过 10MB</span></div>
+          <div class="sheet-head"><strong>提交合同</strong><span>演示：PDF / Word / TXT · 真实：粘贴文本 / UTF-8 TXT</span></div>
           <div class="input-tabs" role="tablist" aria-label="输入方式">
             <button class="active" data-input="file" role="tab" aria-selected="true">上传文件</button>
             <button data-input="text" role="tab" aria-selected="false">粘贴文本</button>
@@ -570,7 +571,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
             <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="上传合同文件">
               <span class="drop-mark" aria-hidden="true">↓</span>
               <strong>拖拽合同到这里，或点击选择文件</strong>
-              <span class="muted">支持 PDF、Word、TXT；演示模式对 PDF/Word 使用示例文本模拟解析</span>
+              <span class="muted">演示模式支持 PDF、Word、TXT；本地真实模式仅支持 UTF-8 TXT，PDF/Word 请先转为文本。</span>
               <span id="file-status" class="file-status" hidden></span>
             </div>
             <input type="file" id="file-input" accept=".pdf,.doc,.docx,.txt" hidden>
@@ -578,7 +579,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 
           <div id="pane-text" class="pane" hidden>
             <textarea id="contract-text" placeholder="在此粘贴需要审查的合同内容……" spellcheck="false" aria-label="合同文本"></textarea>
-            <div class="text-foot"><span id="char-count">0 字</span><span>示例合同约 1,900 字</span></div>
+            <div class="text-foot"><span id="char-count">0 字</span><span>单次最多 20,000 字 · 示例合同约 1,900 字</span></div>
           </div>
 
           <div class="config-grid">
@@ -619,7 +620,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
             <button id="btn-fast" class="linkish">快速查看示例结果</button>
           </div>
           <div id="form-error" class="form-error" hidden></div>
-          <p class="privacy">合同仅用于本次审查，默认 30 天后删除，不用于模型训练。AI 初审不构成法律意见，不能替代执业律师的审查。</p>
+          <p class="privacy">演示模式不发起网络请求。本地真实模式会在发送前再次确认，并把本次合同文本发送至 DeepSeek 接口；服务端不落盘、不记录正文。请勿提交未脱敏的敏感合同。AI 初审不构成法律意见，不能替代执业律师的审查。</p>
         </div>
       </div>
 
@@ -647,7 +648,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
       <div class="route" id="route" aria-live="polite"></div>
       <div class="progress-actions">
         <button id="btn-cancel" class="ghost">取消本次审查</button>
-        <span class="muted">演示模式为本地模拟；真实模式会调用扣子工作流</span>
+        <span id="progress-note" class="muted">演示模式为本地模拟，不发起网络请求</span>
       </div>
     </div>
   </section>
@@ -709,7 +710,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
           <button class="rail-action muted" id="btn-restart">重新审查</button>
         </div>
         <div class="rail-block rail-note">
-          <p>审查由扣子工作流完成。当前页面为可交互演示，合同与企业信息均为虚构，不构成法律意见。</p>
+          <p>演示模式使用内置虚构数据。本地真实模式由同源本地服务调用 DeepSeek，结果仍为 AI 初审辅助，不构成法律意见。</p>
         </div>
       </aside>
     </div>
@@ -720,20 +721,20 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 <div id="modal-settings" class="modal" hidden>
   <div class="modal-card" role="dialog" aria-modal="true" aria-labelledby="settings-title">
     <button class="modal-close" data-close aria-label="关闭">×</button>
-    <div class="kicker">连接真实工作流</div>
-    <h3 id="settings-title">接入扣子 API</h3>
-    <p class="modal-lede">默认使用内置演示数据。填入 Token 和 Workflow ID 后，提交时会真实调用 <span class="serif">law_check</span> 工作流。Token 仅保存在本页内存，关闭即失效。</p>
+    <div class="kicker">模型连接</div>
+    <h3 id="settings-title">本地真实模式</h3>
+    <p class="modal-lede">默认使用内置演示数据。真实模式由本项目的本地服务调用 DeepSeek；API Key 只配置在服务端环境变量 <span class="serif">DEEPSEEK_API_KEY</span>，浏览器不接触密钥、模型名或上游地址。</p>
     <div class="mode-switch">
       <label><input type="radio" name="api-mode" value="demo" checked> 演示模式</label>
-      <label><input type="radio" name="api-mode" value="api"> 真实 API</label>
+      <label><input type="radio" name="api-mode" value="local"> 本地真实模式</label>
     </div>
-    <div class="api-fields">
-      <label>API Base URL<input id="api-base" type="text" value="https://api.coze.cn"></label>
-      <label>Workflow ID<input id="api-workflow" type="text" placeholder="例如 7670429397480259584"></label>
-      <label>Personal Access Token<input id="api-token" type="password" placeholder="pat_..."></label>
-      <label>代理地址（可选）<input id="api-proxy" type="text" placeholder="https://your-proxy.example.com"></label>
+    <div class="local-guide">
+      <p>启动服务后，从 <span class="serif">http://127.0.0.1:8765</span> 打开本页。真实模式仅接受同源页面请求，只支持粘贴文本与 UTF-8 TXT；PDF/Word 请先转为文本。</p>
+      <p>服务启动命令见 <span class="serif">tools/P0-3-local-run.md</span>。发送前会再次确认，不会自动上传。</p>
+      <div id="local-status" class="modal-note">尚未检查本地服务。</div>
+      <button id="btn-check-local" class="ghost small" type="button">检查本地服务</button>
     </div>
-    <div class="modal-note">浏览器直连可能被 CORS 拦截。生产环境应通过服务端代理调用，Token 不应进入浏览器。演示模式不会发起任何网络请求。</div>
+    <div class="modal-note">演示模式不发起网络请求。真实模式的结果不会自动替换为示例；失败时会明确提示并可重试或切回演示。</div>
     <div class="modal-actions">
       <button id="btn-save-settings" class="primary">保存配置</button>
       <button class="ghost" data-close>取消</button>
@@ -758,7 +759,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
     <button class="modal-close" data-close aria-label="关闭">×</button>
     <div class="kicker">AI 产品经理作品</div>
     <h3 id="about-title">关于这个作品</h3>
-    <p class="modal-lede">一个可运行的 AI 合同初审工作台：扣子工作流负责审查，网页负责把结论变得可读、可核对、可交付。这个页面是作品的交互 Demo，不是最终商业产品。</p>
+    <p class="modal-lede">一个可运行的 AI 合同初审工作台：本地服务调用 DeepSeek 负责审查，网页负责把结论变得可读、可核对、可交付。这个页面是作品的交互 Demo，不是最终商业产品。</p>
     <div class="about-grid">
       <div>
         <h4>为什么这样设计</h4>
@@ -780,11 +781,11 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
       </div>
       <div class="full">
         <h4>数据与边界</h4>
-        <p>示例合同、公司名称、企业信息均为虚构，仅用于展示交互。审查结果为演示数据，不构成法律意见。真实审查由扣子工作流 <span class="serif">law_check</span> 完成；当前工作流的结构化输出、企业信息分支等问题与修正建议，见作品集文档《04 工作流梳理与优化》。</p>
+        <p>示例合同、公司名称、企业信息均为虚构，仅用于展示交互。演示结果为演示数据，不构成法律意见。本地真实模式由同源本地服务调用 DeepSeek；模型只提出供人工核对的风险，不查询真实企业信息，也不构成法律意见。</p>
       </div>
       <div class="full">
         <h4>技术说明</h4>
-        <p>单文件 HTML，无外部依赖，双击即可打开。演示模式使用内置规则和样例数据模拟；真实模式通过扣子 OpenAPI 调用工作流，需要 Token 与 Workflow ID，浏览器直连可能受 CORS 限制。</p>
+        <p>单文件 HTML，演示模式无外部依赖，双击即可打开。本地真实模式需要另启同源 Node 服务，API Key 由服务端环境变量提供；仅支持粘贴文本与 UTF-8 TXT，不做 PDF/Word 解析，也不查询真实企业信息。</p>
       </div>
     </div>
     <div class="about-foot">作品版本 v1.0 · 2026-11 · 数据均为虚构 · 不构成法律意见</div>
@@ -2257,13 +2258,15 @@ const state = {
   screen: "intake",
   inputType: "file",
   file: null,
-  api: { mode: "demo", baseUrl: "https://api.coze.cn", workflowId: "", token: "", proxy: "" },
+  api: { mode: "demo" },
   result: null,
   history: [],
   feedback: {},
   issueFilter: "all",
   timers: [],
   elapsedTimer: null,
+  reviewController: null,
+  reviewSeq: 0,
   cancelled: false,
   syncedUrl: "",
   syncing: false,
@@ -2272,6 +2275,9 @@ const state = {
   reviewTitle: "",
   reviewConfig: null
 };
+
+const CLIENT_TIMEOUT_MS = 65000;
+const MAX_CONTRACT_CHARS = 20000;
 
 /* ---------------- sample data ---------------- */
 
@@ -2734,7 +2740,7 @@ function setInputType(type) {
 
 function updateCharCount() {
   const n = $("#contract-text").value.length;
-  $("#char-count").textContent = `${n.toLocaleString("zh-CN")} 字`;
+  $("#char-count").textContent = `${n.toLocaleString("zh-CN")} / ${MAX_CONTRACT_CHARS.toLocaleString("zh-CN")} 字`;
 }
 
 function getFocus() {
@@ -2748,12 +2754,6 @@ function getConfig() {
     focus: getFocus(),
     extra: $("#extra").value.trim()
   };
-}
-
-function buildXuqiu() {
-  const c = state.reviewConfig || getConfig();
-  const focus = c.focus.map(f => FOCUS[f]).filter(Boolean).join("、") || "通用条款";
-  return `合同类型：${TYPES[c.type] || c.type}；审查立场：${STANCE[c.stance] || c.stance}；重点审查：${focus}；补充要求：${c.extra || "无"}。`;
 }
 
 function detectTitle(text) {
@@ -2778,12 +2778,24 @@ function isSampleText(text) {
 }
 
 function getTextForReview() {
-  if (state.inputType === "text") return $("#contract-text").value.trim();
+  if (state.inputType === "text") return $("#contract-text").value;
   if (state.file) {
-    if (state.file.text) return state.file.text.trim();
+    if (typeof state.file.text === "string" && state.file.text !== "") return state.file.text;
     if (state.file.simulated) return SAMPLE.text;
   }
   return "";
+}
+
+function isLocalMode() {
+  return state.api.mode === "local";
+}
+
+function isLocalPage() {
+  try {
+    return location.protocol === "http:" && location.hostname === "127.0.0.1";
+  } catch (e) {
+    return false;
+  }
 }
 
 function handleFile(file) {
@@ -2791,6 +2803,13 @@ function handleFile(file) {
   const ext = (file.name.split(".").pop() || "").toLowerCase();
   if (!["pdf", "doc", "docx", "txt"].includes(ext)) {
     showFormError("暂不支持该格式，请上传 PDF、Word 或 TXT。");
+    return;
+  }
+  if (isLocalMode() && ext !== "txt") {
+    state.file = null;
+    const status = $("#file-status");
+    if (status) status.hidden = true;
+    showFormError("本地真实模式仅支持 UTF-8 TXT 或粘贴文本；PDF/Word 请先转为文本后再提交。");
     return;
   }
   if (file.size > 10 * 1024 * 1024) {
@@ -2860,56 +2879,91 @@ function stopTimer() {
   state.elapsedTimer = null;
 }
 
+function abortActiveReview() {
+  if (state.reviewController) {
+    try { state.reviewController.abort(); } catch (e) {}
+    state.reviewController = null;
+  }
+}
+
 async function startReview(fast = false) {
   clearFormError();
   const previousError = document.querySelector(".progress-error");
   if (previousError) previousError.remove();
   const focus = getFocus();
   if (!focus.length) { showFormError("至少保留一项重点审查。"); return; }
-  const text = getTextForReview();
-  if (!text) {
+  const rawText = getTextForReview();
+  if (!rawText.trim()) {
     showFormError(state.inputType === "file" ? "请先上传合同文件，或切换到“粘贴文本”。" : "请粘贴合同内容后再开始审查。");
     return;
   }
-  if (state.inputType === "text" && text.length < 50) {
+  if (state.inputType === "text" && rawText.trim().length < 50) {
     showFormError("内容太短，至少需要 50 字才能进行审查。");
     return;
   }
-  if (state.api.mode === "api" && (!state.api.token || !state.api.workflowId)) {
-    showFormError("真实 API 模式需要填写 Workflow ID 和 Token，请先在“接入真实 API”中完成配置。");
+  if (rawText.length > MAX_CONTRACT_CHARS) {
+    showFormError(`合同文本超过 ${MAX_CONTRACT_CHARS.toLocaleString("zh-CN")} 字，请拆分后再提交。`);
     return;
   }
-  if (state.file?.simulated) toast("演示模式：已用示例文本模拟 PDF/Word 解析");
+  if (isLocalMode()) {
+    if (!isLocalPage()) {
+      showFormError("本地真实模式只能从本地服务页面发起：请先启动服务并访问 http://127.0.0.1:8765。");
+      return;
+    }
+    if (state.inputType === "file" && state.file?.type !== "txt") {
+      showFormError("本地真实模式仅支持 UTF-8 TXT 或粘贴文本；PDF/Word 请先转为文本。");
+      return;
+    }
+    const confirmed = window.confirm(
+      "将把本次合同文本发送给 DeepSeek 进行初审。\n\n文本仅用于本次审查，服务端不落盘、不记录正文；请确认不含不适宜发送的敏感信息。是否继续？"
+    );
+    if (!confirmed) {
+      toast("已取消发送，未调用模型。");
+      return;
+    }
+  }
+  if (state.file?.simulated && !isLocalMode()) toast("演示模式：已用示例文本模拟 PDF/Word 解析");
 
-  state.reviewText = text;
-  state.reviewTitle = detectTitle(text);
+  state.reviewText = rawText;
+  state.reviewTitle = detectTitle(rawText);
   state.reviewConfig = getConfig();
   state.cancelled = false;
   state.syncedUrl = "";
   state.feedback = {};
   state.issueFilter = "all";
+  state.reviewSeq += 1;
+  const seq = state.reviewSeq;
+  abortActiveReview();
+  const controller = new AbortController();
+  state.reviewController = controller;
 
-  if (isSampleText(text) && state.reviewConfig.stance !== "party_a") {
+  if (isSampleText(rawText) && state.reviewConfig.stance !== "party_a" && !isLocalMode()) {
     toast("示例合同按甲方立场生成；真实审查会按你选择的立场执行。");
   }
 
   showScreen("progress");
   $("#progress-title").textContent = `正在审阅《${state.reviewTitle}》`;
+  const note = $("#progress-note");
+  if (note) {
+    note.textContent = isLocalMode()
+      ? "本地真实模式：合同文本将发送至 DeepSeek 上游，可随时取消"
+      : "演示模式为本地模拟，不发起网络请求";
+  }
   renderRoute();
   startTimer();
 
-  if (state.api.mode === "api") {
-    await runApiFlow();
+  if (isLocalMode()) {
+    await runLocalFlow(seq, controller);
   } else {
-    await simulateFlow(fast);
+    await simulateFlow(fast, seq);
   }
 }
 
-async function simulateFlow(fast) {
+async function simulateFlow(fast, seq) {
   const items = $$("#route .route-item");
   const hasCompany = isSampleText(state.reviewText);
   for (let i = 0; i < STAGES.length; i++) {
-    if (state.cancelled) return;
+    if (state.cancelled || seq !== state.reviewSeq) return;
     const item = items[i];
     if (i === 3 && !hasCompany) {
       item.classList.add("skipped");
@@ -2920,18 +2974,20 @@ async function simulateFlow(fast) {
     item.classList.add("active");
     item.querySelector(".route-state").textContent = "进行中";
     await sleep(fast ? 130 : STAGES[i].ms);
-    if (state.cancelled) return;
+    if (state.cancelled || seq !== state.reviewSeq) return;
     item.classList.remove("active");
     item.classList.add("done");
     item.querySelector(".route-state").textContent = "完成";
   }
   stopTimer();
   const result = isSampleText(state.reviewText) ? sampleResult() : analyzeText(state.reviewText, state.reviewConfig);
-  finishReview(result);
+  finishReview(result, seq);
 }
 
-function finishReview(result) {
+function finishReview(result, seq = state.reviewSeq) {
+  if (state.cancelled || seq !== state.reviewSeq) return;
   stopTimer();
+  state.reviewController = null;
   state.result = result;
   state.syncedUrl = result.feishuUrl || "";
   addHistory(result);
@@ -3062,76 +3118,125 @@ function analyzeText(text, config) {
 
 /* ---------------- real API ---------------- */
 
-async function fetchWithTimeout(url, options, ms) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), ms);
-  try {
-    return await fetch(url, { ...options, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
+/* ---------------- local real mode ---------------- */
+
+const LOCAL_ERROR_MESSAGES = {
+  INVALID_INPUT: "请求内容无效，请检查合同文本、立场和审查重点后重试。",
+  ORIGIN_DENIED: "本地服务拒绝了该页面来源。请从 http://127.0.0.1:8765 打开本页后重试。",
+  INPUT_TOO_LARGE: "合同文本超过 20,000 字或请求体超过 128 KiB，请拆分后再提交。",
+  UNSUPPORTED_MEDIA_TYPE: "请求格式不被本地服务接受，请刷新页面后重试。",
+  MODEL_NOT_CONFIGURED: "本地服务未配置 DEEPSEEK_API_KEY，真实模式暂不可用。可切回演示模式。",
+  UPSTREAM_AUTH: "上游模型鉴权失败，请由服务端负责人检查密钥配置。",
+  UPSTREAM_RATE_LIMIT: "上游模型限流，请稍后重试或切回演示模式。",
+  UPSTREAM_TIMEOUT: "上游模型响应超时，请重试或切回演示模式。",
+  UPSTREAM_INVALID: "上游模型返回结果不完整或格式无效，未生成可用结果。可重试或切回演示模式。",
+  UPSTREAM_FAILURE: "上游模型调用失败，请稍后重试或切回演示模式。"
+};
+
+function localErrorMessage(code) {
+  return LOCAL_ERROR_MESSAGES[code] || "审查未完成，请重试或切回演示模式。";
 }
 
-async function runApiFlow() {
-  const items = $$("#route .route-item");
-  const setStage = (i, status, label) => {
-    const item = items[i];
-    if (!item) return;
-    item.classList.remove("active", "done", "failed", "skipped");
-    if (status) item.classList.add(status);
-    const s = item.querySelector(".route-state");
-    if (s) s.textContent = label;
-  };
-  try {
-    setStage(0, "active", "进行中");
-    const outer = await callCoze();
-    items.forEach((item, i) => setStage(i, "done", "完成"));
-    stopTimer();
-    finishReview(adaptNormalized(outer, { title: state.reviewTitle, contractText: state.reviewText }));
-  } catch (err) {
-    stopTimer();
-    failReview(err);
-  }
+function setRouteStage(items, index, status, label) {
+  const item = items[index];
+  if (!item) return;
+  item.classList.remove("active", "done", "failed", "skipped");
+  if (status) item.classList.add(status);
+  const stateLabel = item.querySelector(".route-state");
+  if (stateLabel) stateLabel.textContent = label;
 }
 
-async function callCoze() {
-  const api = state.api;
-  const base = (api.proxy || api.baseUrl || "https://api.coze.cn").replace(/\/+$/, "");
-  const file = state.file?.raw || new File([state.reviewText], "contract.txt", { type: "text/plain" });
-  const fd = new FormData();
-  fd.append("file", file, file.name || "contract.txt");
-  const headers = { Authorization: `Bearer ${api.token}` };
-
-  const up = await fetchWithTimeout(`${base}/v1/files/upload`, { method: "POST", headers, body: fd }, 60000);
-  const upData = await up.json().catch(() => ({}));
-  if (!up.ok || (upData.code && upData.code !== 0)) {
-    throw new Error(upData.msg || `文件上传失败（HTTP ${up.status}）`);
-  }
-  const fileId = upData?.data?.id || upData?.data?.file_id;
-  if (!fileId) throw new Error("文件上传成功，但没有返回 file_id。");
-
-  const run = await fetchWithTimeout(`${base}/v1/workflow/run`, {
+async function callLocalReview(controller) {
+  const response = await fetch("/api/review", {
     method: "POST",
-    headers: { ...headers, "Content-Type": "application/json" },
-    body: JSON.stringify({ workflow_id: api.workflowId, parameters: { wenjian: fileId, xuqiu: buildXuqiu() } })
-  }, 180000);
-  const data = await run.json().catch(() => ({}));
-  if (!run.ok || (data.code && data.code !== 0)) {
-    throw new Error(data.msg || `工作流调用失败（HTTP ${run.status}）`);
+    headers: { "Content-Type": "application/json", Accept: "application/json" },
+    body: JSON.stringify({
+      contract_text: state.reviewText,
+      stance: state.reviewConfig.stance,
+      focus: state.reviewConfig.focus
+    }),
+    signal: controller.signal,
+    credentials: "same-origin",
+    cache: "no-store",
+    redirect: "error"
+  });
+
+  let data = null;
+  try { data = await response.json(); } catch (e) { data = null; }
+  if (!response.ok) {
+    const code = data?.error?.code;
+    const error = new Error(localErrorMessage(code));
+    error.code = code || "UPSTREAM_FAILURE";
+    throw error;
   }
-  return normalizeApiPayload(data.data);
+  if (
+    !data ||
+    typeof data !== "object" ||
+    !data.result_json ||
+    typeof data.result_json !== "object" ||
+    !data.meta ||
+    typeof data.meta !== "object"
+  ) {
+    const error = new Error(localErrorMessage("UPSTREAM_INVALID"));
+    error.code = "UPSTREAM_INVALID";
+    throw error;
+  }
+  return data;
 }
 
-function normalizeApiPayload(payload) {
-  return safeNormalize(payload, state.reviewText, { mode: "api" });
+async function runLocalFlow(seq, controller) {
+  const items = $$("#route .route-item");
+  let timer = null;
+  try {
+    setRouteStage(items, 0, "done", "完成");
+    setRouteStage(items, 1, "done", "完成");
+    setRouteStage(items, 2, "active", "模型审查中");
+    setRouteStage(items, 3, "skipped", "未查询");
+    setRouteStage(items, 4, "skipped", "等待结果");
+
+    const timeoutPromise = new Promise((_, reject) => {
+      timer = setTimeout(() => {
+        try { controller.abort(); } catch (e) {}
+        const error = new Error(localErrorMessage("UPSTREAM_TIMEOUT"));
+        error.code = "UPSTREAM_TIMEOUT";
+        reject(error);
+      }, CLIENT_TIMEOUT_MS);
+    });
+
+    const outer = await Promise.race([callLocalReview(controller), timeoutPromise]);
+    if (state.cancelled || seq !== state.reviewSeq) return;
+
+    items.forEach((item, index) => {
+      if (index === 3) setRouteStage(items, 3, "skipped", "未查询");
+      else setRouteStage(items, index, "done", "完成");
+    });
+    stopTimer();
+    finishReview(
+      adaptNormalized(outer, { title: state.reviewTitle, contractText: state.reviewText }),
+      seq
+    );
+  } catch (err) {
+    if (state.cancelled || seq !== state.reviewSeq) return;
+    stopTimer();
+    if (err?.name === "AbortError" || err?.code === "ABORT_ERR") {
+      const timeoutError = new Error(localErrorMessage("UPSTREAM_TIMEOUT"));
+      timeoutError.code = "UPSTREAM_TIMEOUT";
+      failReview(timeoutError);
+      return;
+    }
+    failReview(err);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
 }
 
 function failReview(err) {
-  let msg = err?.name === "AbortError" ? "请求超时（180 秒）。" : (err?.message || "未知错误");
-  if (err?.name === "TypeError" || /Failed to fetch|NetworkError/i.test(msg)) {
-    msg = "网络请求失败：浏览器无法直连扣子 API（常见原因是 CORS 或网络不可达）。";
-  }
-  const isCors = err?.name === "TypeError" || /Failed to fetch|CORS|NetworkError/i.test(msg);
+  const offline = err?.name === "TypeError" || /Failed to fetch|NetworkError|Load failed/i.test(err?.message || "");
+  const msg = err?.code && LOCAL_ERROR_MESSAGES[err.code]
+    ? LOCAL_ERROR_MESSAGES[err.code]
+    : offline
+      ? "无法连接本地服务：请确认已运行 tools/local_contract_review_server.mjs，并从 http://127.0.0.1:8765 打开本页。"
+      : "审查未完成，请重试或切回演示模式。";
   const old = $(".progress-error");
   if (old) old.remove();
   const items = $$("#route .route-item");
@@ -3140,12 +3245,19 @@ function failReview(err) {
   const box = document.createElement("div");
   box.className = "form-error progress-error";
   box.style.marginTop = "22px";
-  box.innerHTML = `<strong>审查未完成</strong><br>${esc(msg)}<br><span class="muted">${isCors ? "浏览器直连可能被 CORS 拦截。可以在设置中填写代理地址，或切回演示模式。" : "请检查 Token、Workflow ID 和网络后重试。"}</span><div style="margin-top:10px;display:flex;gap:8px"><button class="ghost small" id="btn-retry">重试</button><button class="ghost small" id="btn-back-demo">切回演示模式</button></div>`;
+  box.innerHTML = `<strong>审查未完成</strong><br>${esc(msg)}<br><span class="muted">真实模式失败不会自动替换为示例结果。可重试，或切回演示模式。</span><div style="margin-top:10px;display:flex;gap:8px"><button class="ghost small" id="btn-retry">重试</button><button class="ghost small" id="btn-back-demo">切回演示模式</button></div>`;
   const route = $("#route");
   route.insertAdjacentElement("afterend", box);
   $("#btn-retry").addEventListener("click", () => { box.remove(); startReview(); });
   $("#btn-back-demo").addEventListener("click", () => {
-    state.api.mode = "demo"; updateModeLabel(); box.remove(); showScreen("intake"); toast("已切回演示模式");
+    abortActiveReview();
+    state.cancelled = true;
+    state.api = { mode: "demo" };
+    updateModeLabel();
+    box.remove();
+    stopTimer();
+    showScreen("intake");
+    toast("已切回演示模式");
   });
 }
 
@@ -3167,7 +3279,7 @@ function renderResult(result) {
     `乙方：${result.partyB || "—"}`,
     `立场：${result.stanceLabel || "—"}`,
     `类型：${result.typeLabel || "—"}`,
-    `模式：${result.meta?.mode === "api" ? "真实 API" : "演示"}`
+    `模式：${result.meta?.mode === "api" ? "真实模型" : "演示"}`
   ];
   if (result.partial) metaParts.push("状态：部分数据待核验");
   $("#result-meta").innerHTML = metaParts.map(s => `<span>${esc(s)}</span>`).join("");
@@ -3332,7 +3444,7 @@ function renderOldLaw() {
   const panel = $("#panel-oldlaw");
   const list = state.result?.oldLaw || [];
   if (!list.length) {
-    panel.innerHTML = `<div class="empty"><h4>未发现预设清单中的旧法名称</h4><p>这只代表没有匹配到清单里的法律名称，不代表合同引用的法律都有效。仍建议人工复核。</p></div><p class="panel-note">本模块只做名称初筛，不构成法律效力判断。旧法清单版本：v2026-10。</p>`;
+    panel.innerHTML = `<div class="empty"><h4>未发现可定位的旧法名称</h4><p>这只代表没有在合同原文引用或演示预设中匹配到旧法名称，不代表合同引用的法律都有效。仍建议人工复核。</p></div><p class="panel-note">本模块只做名称初筛，不判断法律效力。</p>`;
     return;
   }
   const rows = list.map(x => `
@@ -3341,14 +3453,14 @@ function renderOldLaw() {
       <td>${esc(x.quote || "—")}</td>
       <td>${esc(x.note || "建议人工复核该法律名称的效力。")}</td>
     </tr>`).join("");
-  panel.innerHTML = `<table class="law-table"><thead><tr><th>法律名称</th><th>合同原文</th><th>说明</th></tr></thead><tbody>${rows}</tbody></table><p class="panel-note">本模块只做预设名称匹配，不查询权威法规数据库，也不判断条款效力。最终法律判断请咨询执业律师。</p>`;
+  panel.innerHTML = `<table class="law-table"><thead><tr><th>法律名称</th><th>合同原文</th><th>说明</th></tr></thead><tbody>${rows}</tbody></table><p class="panel-note">旧法线索仅来自合同原文引用或演示预设；本模块不查询权威法规数据库，也不判断条款效力。最终法律判断请咨询执业律师。</p>`;
 }
 
 function renderEnterprise() {
   const panel = $("#panel-enterprise");
   const e = state.result?.enterprise;
   if (!e) {
-    panel.innerHTML = `<div class="empty"><h4>未进行企业信息查询</h4><p>${state.result?.meta?.mode === "api" ? "真实工作流未返回企业信息，可能是合同中未识别到可查询的合作方名称；未获取不等于无记录。" : "演示模式仅对内置示例合同提供企业信息。真实工作流会在识别到合作方名称时自动查询。"}</p></div>`;
+    panel.innerHTML = `<div class="empty"><h4>未进行企业信息查询</h4><p>${state.result?.meta?.mode === "api" ? "本次真实模型审查不查询企业数据库，结果中也不包含企业事实；未获取不等于无记录。" : "演示模式仅对内置示例合同展示虚构企业信息，不发起真实企业查询。"}</p></div>`;
     return;
   }
   const abnormal = Array.isArray(e.abnormal) && e.abnormal.length
@@ -3395,7 +3507,7 @@ function buildReportMarkdown(result) {
   const lines = [];
   lines.push(`# ${result?.title || "合同"} · 审查报告`);
   lines.push("");
-  lines.push(`审查编号：${result?.id || "—"}　｜　生成时间：${result?.dateLabel || "—"}　｜　模式：${result?.meta?.mode === "api" ? "真实 API" : "演示"}`);
+  lines.push(`审查编号：${result?.id || "—"}　｜　生成时间：${result?.dateLabel || "—"}　｜　模式：${result?.meta?.mode === "api" ? "真实模型" : "演示"}`);
   lines.push("");
   lines.push("## 一、审查信息");
   lines.push(`- 甲方：${result?.partyA || "—"}`);
@@ -3548,24 +3660,63 @@ function renderHistory() {
 /* ---------------- settings ---------------- */
 
 function populateSettings() {
-  $("#api-base").value = state.api.baseUrl || "https://api.coze.cn";
-  $("#api-workflow").value = state.api.workflowId || "";
-  $("#api-token").value = state.api.token || "";
-  $("#api-proxy").value = state.api.proxy || "";
   const radio = document.querySelector(`input[name="api-mode"][value="${state.api.mode}"]`);
   if (radio) radio.checked = true;
+  const status = $("#local-status");
+  if (status) {
+    status.textContent = isLocalPage()
+      ? "当前页面来自本地服务。可先检查服务与上游配置状态。"
+      : "当前页面不是本地服务页面。请先启动服务，并从 http://127.0.0.1:8765 打开本页。";
+  }
   syncApiFieldState();
 }
 
 function syncApiFieldState() {
   const mode = document.querySelector('input[name="api-mode"]:checked')?.value || "demo";
-  $$("#modal-settings .api-fields input").forEach(i => { i.disabled = mode === "demo"; });
+  const status = $("#local-status");
+  if (status && mode === "local" && !isLocalPage()) {
+    status.textContent = "本地真实模式需要从 http://127.0.0.1:8765 的同源页面发起；当前页面不满足条件。";
+  }
+}
+
+async function checkLocalService() {
+  const status = $("#local-status");
+  if (!status) return;
+  if (!isLocalPage()) {
+    status.textContent = "当前页面不是本地服务页面。请从 http://127.0.0.1:8765 打开本页后再检查。";
+    return;
+  }
+  status.textContent = "正在检查本地服务…";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 5000);
+  try {
+    const response = await fetch("/healthz", {
+      headers: { Accept: "application/json" },
+      signal: controller.signal,
+      cache: "no-store",
+      redirect: "error"
+    });
+    const data = await response.json().catch(() => null);
+    if (!response.ok || !data || typeof data.upstream_configured !== "boolean") {
+      status.textContent = "本地服务响应异常，请查看启动终端的状态信息。";
+      return;
+    }
+    status.textContent = data.upstream_configured
+      ? "本地服务在线；服务端已配置 DEEPSEEK_API_KEY，可使用真实模式。"
+      : "本地服务在线；服务端尚未配置 DEEPSEEK_API_KEY，真实模式暂不可用。";
+  } catch (err) {
+    status.textContent = err?.name === "AbortError"
+      ? "检查本地服务超时，请确认服务已启动。"
+      : "无法连接本地服务，请确认已运行 tools/local_contract_review_server.mjs。";
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function updateModeLabel() {
   const label = $("#mode-label");
   if (!label) return;
-  label.textContent = state.api.mode === "api" ? "真实 API · 已配置" : "演示模式 · 虚构数据";
+  label.textContent = state.api.mode === "local" ? "本地真实模式 · 同源服务" : "演示模式 · 虚构数据";
 }
 
 /* ---------------- sync / export ---------------- */
@@ -3639,11 +3790,12 @@ function bindEvents() {
   });
   $("#btn-cancel").addEventListener("click", () => {
     state.cancelled = true;
+    abortActiveReview();
     state.timers.forEach(clearTimeout);
     state.timers = [];
     stopTimer();
     showScreen("intake");
-    toast("已取消本次审查");
+    toast("已取消本次审查，未继续等待模型响应");
   });
 
   $$(".tab").forEach(t => t.addEventListener("click", () => setTab(t.dataset.tab)));
@@ -3711,17 +3863,23 @@ function bindEvents() {
   });
 
   $$('input[name="api-mode"]').forEach(r => r.addEventListener("change", syncApiFieldState));
+  const checkLocalButton = $("#btn-check-local");
+  if (checkLocalButton) checkLocalButton.addEventListener("click", checkLocalService);
   $("#btn-save-settings").addEventListener("click", () => {
     const mode = document.querySelector('input[name="api-mode"]:checked')?.value || "demo";
-    const baseUrl = $("#api-base").value.trim() || "https://api.coze.cn";
-    const workflowId = $("#api-workflow").value.trim();
-    const token = $("#api-token").value.trim();
-    const proxy = $("#api-proxy").value.trim();
-    if (mode === "api" && (!workflowId || !token)) { toast("真实 API 模式需要填写 Workflow ID 和 Token"); return; }
-    state.api = { mode, baseUrl, workflowId, token, proxy };
+    if (mode === "local" && !isLocalPage()) {
+      const status = $("#local-status");
+      if (status) status.textContent = "请先启动本地服务，并从 http://127.0.0.1:8765 打开本页后再选择真实模式。";
+      toast("本地真实模式只能从 http://127.0.0.1:8765 的同源页面发起");
+      return;
+    }
+    abortActiveReview();
+    state.api = { mode };
     updateModeLabel();
     closeModals();
-    toast(mode === "api" ? "已配置真实 API；提交时将调用扣子工作流" : "已切换到演示模式");
+    toast(mode === "local"
+      ? "已切换到本地真实模式；提交前会再次确认发送。"
+      : "已切换到演示模式");
   });
 
   $("#history-list").addEventListener("click", e => {
