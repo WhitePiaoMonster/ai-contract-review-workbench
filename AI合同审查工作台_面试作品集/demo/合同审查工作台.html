@@ -434,6 +434,60 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 .report-paper .report-disclaimer{margin-top:30px;padding-top:12px;border-top:1px solid var(--line);font-size:10.5px;color:var(--muted);line-height:1.7}
 .report-paper .raw{white-space:pre-wrap;font-family:var(--mono);font-size:12px;line-height:1.8}
 
+/* step 0 · 评审指引 */
+.step0-wrap{max-width:1160px;margin:0 auto;padding:54px 32px 96px;min-width:0}
+.step0-head{display:flex;justify-content:space-between;gap:32px;align-items:flex-end;margin-bottom:28px}
+.step0-head h2{font-family:var(--serif);font-size:clamp(30px,3.4vw,44px);font-weight:600;line-height:1.2;letter-spacing:-.015em;margin:16px 0 10px}
+.step0-head .lede{margin:0;max-width:42em;font-size:13.5px;line-height:1.8}
+.step0-note{flex:0 0 auto;font-size:10.5px;line-height:1.7;color:var(--muted);border-left:2px solid var(--brass);padding:6px 0 6px 12px;max-width:15em}
+.step0-grid{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:38px;align-items:start}
+.step0-form{background:var(--paper-2);border:1px solid var(--line);box-shadow:var(--shadow);padding:22px 22px 18px;position:sticky;top:88px;min-width:0}
+.step0-form .sheet-head{padding-bottom:12px;margin-bottom:6px}
+.step0-form label{display:flex;flex-direction:column;gap:6px;font-size:11.5px;color:var(--muted);margin:12px 0;min-width:0}
+.step0-form select{width:100%;min-width:0;max-width:100%}
+.step0-form .meta-box{background:var(--pine-soft);border-left:3px solid var(--pine);padding:9px 11px;font-size:11.5px;line-height:1.7;color:#2A4739;margin:10px 0;overflow-wrap:anywhere}
+.step0-form .meta-box b{font-weight:600}
+.step0-checks{display:flex;flex-direction:column;gap:8px;margin:12px 0}
+.step0-checks label{flex-direction:row;align-items:flex-start;gap:8px;font-size:11.5px;line-height:1.6;color:var(--ink-2);margin:0;cursor:pointer}
+.step0-checks input{accent-color:var(--pine);margin-top:3px;flex:0 0 auto}
+.step0-two{display:grid;grid-template-columns:1fr 1fr;gap:12px;min-width:0}
+.step0-two label{margin:0}
+.step0-actions{display:flex;gap:9px;flex-wrap:wrap;margin-top:14px}
+.step0-actions .primary{flex:1 1 120px;min-width:0;padding:11px 12px;font-size:13px}
+.step0-actions .ghost{flex:0 1 auto}
+.step0-actions.secondary{justify-content:space-between;margin-top:10px}
+.step0-actions .linkish{margin:0}
+.step0-form .privacy{margin-top:14px}
+.step0-preview{min-width:0}
+.step0-preview .empty{padding:44px 24px}
+.step0-preview .small{font-size:10.5px;color:var(--muted)}
+.step0-conclusion{background:var(--pine);color:var(--paper-2);padding:24px 26px;min-width:0}
+.step0-conclusion-top{display:flex;justify-content:space-between;gap:12px;align-items:center;font-size:10px;letter-spacing:.12em;color:#BFD1C4;flex-wrap:wrap}
+.step0-conclusion h3{font-family:var(--serif);font-size:25px;font-weight:600;line-height:1.3;margin:11px 0 8px}
+.step0-conclusion .reason{font-size:12px;line-height:1.75;color:#D7E2D9;margin:0 0 16px;max-width:46em;overflow-wrap:anywhere}
+.step0-badge{display:inline-block;font-size:10px;padding:2px 7px;border:1px solid rgba(244,240,230,.45);color:#DCE8DE;letter-spacing:.04em}
+.step0-facts{display:grid;grid-template-columns:1fr 1fr;gap:0 22px;border-top:1px solid rgba(244,240,230,.18);padding-top:12px;margin:0}
+.step0-facts div{padding:6px 0;border-bottom:1px solid rgba(244,240,230,.10);min-width:0}
+.step0-facts dt{font-size:9.5px;letter-spacing:.1em;color:#AFC4B6;margin-bottom:2px}
+.step0-facts dd{margin:0;font-size:12px;line-height:1.6;color:var(--paper-2);overflow-wrap:anywhere}
+.step0-warning{margin-top:14px;border-left:3px solid var(--amber);background:var(--amber-soft);padding:10px 13px;font-size:12px;line-height:1.7;color:#6D4718}
+.step0-warning strong{display:block;font-size:10px;letter-spacing:.08em;color:var(--amber);margin-bottom:2px}
+.step0-block{border-top:1px solid var(--line);padding:20px 0 4px;min-width:0}
+.step0-block h4{font-family:var(--serif);font-size:17px;font-weight:600;margin:0 0 10px}
+.step0-citation{border-bottom:1px solid var(--line-soft)}
+.step0-citation summary{cursor:pointer;padding:9px 0;font-size:12px;color:var(--ink-2);list-style:none;display:flex;justify-content:space-between;gap:12px}
+.step0-citation summary::-webkit-details-marker{display:none}
+.step0-citation summary::after{content:"+";color:var(--brass);font-size:14px;line-height:1}
+.step0-citation[open] summary::after{content:"−"}
+.step0-citation .article{font-family:var(--serif);color:var(--pine);margin-right:8px}
+.step0-citation p{font-size:11.5px;line-height:1.85;color:var(--ink-2);margin:0 0 10px;padding:10px 12px;background:var(--paper-2);border-left:2px solid var(--brass);overflow-wrap:anywhere}
+.step0-process{list-style:none;margin:0;padding:0;counter-reset:step0}
+.step0-process li{position:relative;padding:8px 0 8px 38px;border-bottom:1px solid var(--line-soft);counter-increment:step0;min-width:0}
+.step0-process li::before{content:counter(step0);position:absolute;left:0;top:9px;width:24px;height:24px;border:1px solid var(--line);display:grid;place-items:center;font-family:var(--mono);font-size:10px;color:var(--pine);background:var(--paper-2)}
+.step0-process strong{display:block;font-size:12px;font-weight:600}
+.step0-process span{font-size:10.5px;color:var(--muted);overflow-wrap:anywhere}
+.step0-disclaimer{font-size:10.5px;line-height:1.7;color:var(--muted);border-top:1px solid var(--line);padding-top:12px;margin:18px 0 0}
+
 /* modal */
 .modal{
   position:fixed;inset:0;z-index:100;background:rgba(20,30,26,.46);
@@ -485,6 +539,10 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
   .intake-grid{grid-template-columns:1fr;gap:44px;padding-top:44px}
   .sample-desk{position:static;padding-top:0;max-width:560px}
   .result-grid{grid-template-columns:1fr;gap:24px}
+  .step0-grid{grid-template-columns:1fr;gap:24px}
+  .step0-form{position:static}
+  .step0-head{flex-direction:column;align-items:flex-start;gap:16px}
+  .step0-note{border-left:0;border-top:1px solid var(--line-soft);padding:8px 0 0;max-width:36em}
   .result-rail{position:static;display:grid;grid-template-columns:1fr 1fr;gap:0 28px}
   .result-rail .rail-block:first-child{grid-column:1 / -1}
   .result-rail .rail-note{grid-column:1 / -1}
@@ -522,6 +580,14 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
   .modal{padding:0}
   .modal-card{max-height:100vh;height:100%;border:0;padding:26px 20px}
   .result-rail{grid-template-columns:1fr}
+  .step0-wrap{padding:30px 18px 64px}
+  .step0-head h2{font-size:30px}
+  .step0-form{padding:18px 16px 16px}
+  .step0-two,.step0-facts{grid-template-columns:1fr}
+  .step0-conclusion{padding:20px 18px}
+  .step0-conclusion h3{font-size:21px}
+  .step0-actions .primary{flex-basis:100%}
+  .step0-actions .ghost{flex:1 1 auto}
 }
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation-duration:.001ms !important;animation-iteration-count:1 !important;transition-duration:.001ms !important;scroll-behavior:auto !important}
@@ -634,6 +700,67 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
         </div>
         <blockquote>“不是给一份法律分析，而是给三条能直接改的条款。”</blockquote>
       </aside>
+    </div>
+  </section>
+
+  <!-- ============ 00 评审指引 ============ -->
+  <section id="screen-step0" class="screen">
+    <div class="step0-wrap">
+      <div class="step0-head">
+        <div>
+          <div class="kicker">第 0 步 · 评审指引</div>
+          <h2>先判断怎么审，<br>再开始审。</h2>
+          <p class="lede">这一步只读取本地制度库，不调用模型。选择合同类别并生成预览后确认，或直接跳过；进入下一步后，仍会看到原有的模型发送确认。</p>
+        </div>
+        <div class="step0-note">制度数据仅用于本地流程指引<br>不会发送给模型</div>
+      </div>
+      <div class="step0-grid">
+        <aside class="step0-form" aria-label="评审条件">
+          <div class="sheet-head"><strong>评审条件</strong><span>可跳过</span></div>
+          <label>合同类别
+            <select id="step0-category" aria-label="合同类别">
+              <option value="">请选择合同类别</option>
+            </select>
+          </label>
+          <div class="meta-box" id="step0-category-meta">请选择合同类别；未选择不生成结论。</div>
+          <div class="step0-checks">
+            <label><input type="checkbox" id="step0-major"> 属于重大、复杂、存在争议或潜在违约风险的合同</label>
+            <label><input type="checkbox" id="step0-guarantee"> 涉及资产抵押、质押、担保或再担保（履约保函除外）</label>
+          </div>
+          <div class="step0-two">
+            <label>上报审批
+              <select id="step0-report">
+                <option value="none">无需上报</option>
+                <option value="company">上报公司审批</option>
+                <option value="group">上报集团公司/股份公司审批</option>
+              </select>
+            </label>
+            <label>评审方式
+              <select id="step0-method">
+                <option value="auto">自动判断</option>
+                <option value="online">线上评审</option>
+                <option value="meeting">会议评审</option>
+              </select>
+            </label>
+          </div>
+          <div class="step0-actions">
+            <button class="primary" id="step0-generate" disabled>生成预览</button>
+            <button class="ghost" id="step0-confirm" disabled>确认并继续</button>
+          </div>
+          <div class="step0-actions secondary">
+            <button class="linkish" id="step0-skip">跳过并继续</button>
+            <button class="linkish" id="step0-back">返回修改</button>
+          </div>
+          <div id="step0-error" class="form-error" hidden></div>
+          <p class="privacy">预览来自本地制度库，不会发送给模型。确认或跳过只代表第 0 步结束；本地真实模式下之后仍会进入原审查流程的模型发送确认，不会越过 P0-3 确认。</p>
+        </aside>
+        <section id="step0-preview" class="step0-preview" aria-live="polite">
+          <div class="empty">
+            <h4>选择类别，生成评审指引</h4>
+            <p>未选择类别不会生成结论。“未列明”也只能由你明确选择；也可以直接跳过，继续审查合同。</p>
+          </div>
+        </section>
+      </div>
     </div>
   </section>
 
@@ -774,7 +901,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
         <h4>演示路径</h4>
         <ul>
           <li>01 填入示例合同，或直接粘贴一段合同。</li>
-          <li>02 选择立场和重点，开始审查。</li>
+          <li>02 先选择合同类别查看评审指引（可跳过），再选择立场和重点开始审查。</li>
           <li>03 在问题清单和原文批注之间切换核对。</li>
           <li>04 导出 Markdown，模拟同步飞书。</li>
         </ul>
@@ -793,6 +920,9 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 </div>
 
 <div id="toast" class="toast" hidden role="status" aria-live="polite"></div>
+
+<script src="contract-review-policy-core.js"></script>
+<script src="../data/合同评审制度库.js"></script>
 
 <script>
 /* CONTRACT_REVIEW_RESULT_START */
@@ -2223,6 +2353,8 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
 "use strict";
 
 const CRR = window.ContractReviewResult || null;
+const POLICY_CORE = window.ContractReviewPolicyCore || null;
+const POLICY_DB = window.CONTRACT_REVIEW_POLICY || null;
 const STANDARD_DISCLAIMER = (CRR && CRR.STANDARD_DISCLAIMER) || "AI 初审辅助，不构成法律意见。本结果仅用于合同初审和修改讨论，不替代执业律师审查或法律意见。"
 
 const $ = (sel, root = document) => root.querySelector(sel);
@@ -2273,7 +2405,8 @@ const state = {
   seq: 0,
   reviewText: "",
   reviewTitle: "",
-  reviewConfig: null
+  reviewConfig: null,
+  step0: null
 };
 
 const CLIENT_TIMEOUT_MS = 65000;
@@ -2844,6 +2977,284 @@ function fillSample() {
   toast("已填入示例合同（虚构）");
 }
 
+/* ---------------- step 0: policy guidance ---------------- */
+
+function step0Available() {
+  return !!(
+    POLICY_CORE &&
+    typeof POLICY_CORE.isDbUsable === "function" &&
+    POLICY_DB &&
+    POLICY_CORE.isDbUsable(POLICY_DB)
+  );
+}
+
+function step0UnavailableMessage() {
+  if (!POLICY_CORE) return "共享规则模块未加载；可以跳过第 0 步，继续审查合同。";
+  if (!POLICY_DB) return "制度数据未加载；可以跳过第 0 步，继续审查合同。";
+  return "制度数据格式不完整；可以跳过第 0 步，继续审查合同。";
+}
+
+function step0Session() {
+  return state.step0?.session || null;
+}
+
+function step0EmptyHTML(message) {
+  return `<div class="empty"><h4>选择类别，生成评审指引</h4><p>${esc(message || "未选择类别不会生成结论。“未列明”也只能由你明确选择；也可以直接跳过，继续审查合同。")}</p></div>`;
+}
+
+function clearStep0Error() {
+  const el = $("#step0-error");
+  if (el) { el.hidden = true; el.textContent = ""; }
+}
+
+function showStep0Error(message) {
+  const el = $("#step0-error");
+  if (!el) return;
+  el.textContent = message;
+  el.hidden = false;
+  el.scrollIntoView({ behavior: "smooth", block: "nearest" });
+}
+
+function clearStep0State() {
+  state.step0 = null;
+  const preview = $("#step0-preview");
+  if (preview) preview.innerHTML = step0EmptyHTML();
+  const error = $("#step0-error");
+  if (error) { error.hidden = true; error.textContent = ""; }
+  const category = $("#step0-category");
+  if (category) category.value = "";
+}
+
+function populateStep0Categories() {
+  const sel = $("#step0-category");
+  if (!sel) return;
+  sel.innerHTML = '<option value="">请选择合同类别</option>';
+  if (!step0Available()) {
+    sel.disabled = true;
+    return;
+  }
+  sel.disabled = false;
+  for (const group of POLICY_CORE.listCategories(POLICY_DB)) {
+    const optgroup = document.createElement("optgroup");
+    optgroup.label = group.lead;
+    for (const item of group.items) {
+      const option = document.createElement("option");
+      option.value = item.categoryNo;
+      option.textContent = item.label;
+      optgroup.appendChild(option);
+    }
+    sel.appendChild(optgroup);
+  }
+}
+
+function updateStep0Meta() {
+  const meta = $("#step0-category-meta");
+  const sel = $("#step0-category");
+  if (!meta || !sel) return;
+  if (!step0Available()) {
+    meta.textContent = step0UnavailableMessage();
+    return;
+  }
+  const defaults = POLICY_CORE.getCategoryDefaults(POLICY_DB, sel.value);
+  if (!defaults.ok) {
+    meta.textContent = sel.value ? "所选类别未在制度库中列明。" : "请选择合同类别；未选择不生成结论。";
+    return;
+  }
+  const c = defaults.category;
+  const guaranteeLine = c.guarantee_default === true
+    ? "<br><b>类别默认：</b>担保项按制度库默认勾选，请核对"
+    : "";
+  meta.innerHTML = `<b>牵头部门：</b>${esc(c.lead_role)}<br><b>评审方式：</b>${esc(defaults.methodLabel)}${guaranteeLine}`;
+}
+
+function updateStep0Controls() {
+  const session = step0Session();
+  const current = session ? session.getState() : null;
+  const category = $("#step0-category");
+  const generate = $("#step0-generate");
+  const confirm = $("#step0-confirm");
+  const guarantee = $("#step0-guarantee");
+  const major = $("#step0-major");
+  const report = $("#step0-report");
+  const method = $("#step0-method");
+  if (generate) generate.disabled = !session || !category?.value;
+  if (confirm) confirm.disabled = !current || !current.canConfirm;
+  if (guarantee) {
+    if (current) guarantee.checked = current.guarantee;
+    guarantee.disabled = !session || !category?.value;
+  }
+  if (major && current) major.checked = current.major;
+  if (report && current) report.value = current.report;
+  if (method && current) method.value = current.method;
+}
+
+function resetStep0Form() {
+  const category = $("#step0-category");
+  if (category) category.value = "";
+  const major = $("#step0-major");
+  const guarantee = $("#step0-guarantee");
+  const report = $("#step0-report");
+  const method = $("#step0-method");
+  if (major) major.checked = false;
+  if (guarantee) guarantee.checked = false;
+  if (report) report.value = "none";
+  if (method) method.value = "auto";
+  const preview = $("#step0-preview");
+  if (preview) preview.innerHTML = step0EmptyHTML();
+  updateStep0Meta();
+  updateStep0Controls();
+}
+
+function openStep0() {
+  clearFormError();
+  const check = validateReviewForm();
+  if (!check.ok) {
+    showScreen("intake");
+    showFormError(check.message);
+    return;
+  }
+  clearStep0State();
+  state.step0 = {
+    available: step0Available(),
+    session: step0Available() ? POLICY_CORE.createGuidanceSession(POLICY_DB) : null,
+  };
+  populateStep0Categories();
+  resetStep0Form();
+  clearStep0Error();
+  showScreen("step0");
+}
+
+function invalidateStep0Preview(message) {
+  const preview = $("#step0-preview");
+  if (preview) preview.innerHTML = step0EmptyHTML(message);
+  const confirm = $("#step0-confirm");
+  if (confirm) confirm.disabled = true;
+}
+
+function onStep0CategoryChange() {
+  const session = step0Session();
+  const sel = $("#step0-category");
+  if (!session || !sel) return;
+  session.setCategory(sel.value);
+  const current = session.getState();
+  const guarantee = $("#step0-guarantee");
+  const major = $("#step0-major");
+  if (guarantee) guarantee.checked = current.guarantee;
+  if (major) major.checked = current.major;
+  updateStep0Meta();
+  invalidateStep0Preview(current.categoryNo ? "条件已变更，请重新生成预览。" : "请选择合同类别；未选择不生成结论。");
+  updateStep0Controls();
+}
+
+function onStep0ConditionsChange() {
+  const session = step0Session();
+  if (!session) return;
+  session.setMajor($("#step0-major")?.checked === true);
+  session.setGuarantee($("#step0-guarantee")?.checked === true);
+  session.setReport($("#step0-report")?.value);
+  session.setMethod($("#step0-method")?.value);
+  invalidateStep0Preview("条件已变更，请重新生成预览。");
+  updateStep0Controls();
+}
+
+function renderStep0Preview(g) {
+  const reportBadge = g.report === "none" ? "" : `<span class="step0-badge">${esc(g.reportLabel)}</span>`;
+  const reasons = g.reasons.length
+    ? g.reasons.map(r => `· ${esc(r)}`).join("<br>")
+    : "· 该合同类别未触发强制会议条件，可按线上评审推进；如出现重大、复杂、争议或潜在违约情形，应升级为会议评审。";
+  const warning = g.conflict
+    ? `<div class="step0-warning"><strong>方式冲突</strong>你选择了线上评审，但该合同触发制度规定的会议评审条件。请先召开评审会并形成会议纪要，再发起线上流程；不要以线上意见替代会议研究。</div>`
+    : "";
+  const extraWarnings = g.warnings && g.warnings.length
+    ? `<div class="step0-warning"><strong>数据提示</strong>${g.warnings.map(esc).join("；")}</div>`
+    : "";
+  const citations = g.citations.length
+    ? g.citations.map(c => `<details class="step0-citation"><summary><span><span class="article">${esc(c.article)}</span>${esc(c.topic)}</span></summary><p>${esc(c.text)}</p></details>`).join("")
+    : '<p class="small">制度条款未在 DB 中找到，请人工核对。</p>';
+  const process = g.processSteps.length
+    ? `<ol class="step0-process">${g.processSteps.map(p => `
+        <li><strong>${esc(p.name)}</strong><span>责任：${esc(p.owner_role)} · 输出：${esc(p.output)} · 依据：${esc(p.source)}</span></li>`).join("")}</ol>`
+    : '<p class="small">评审流程未在 DB 中找到，请人工核对。</p>';
+  $("#step0-preview").innerHTML = `
+    <div class="step0-conclusion">
+      <div class="step0-conclusion-top"><span>评审结论 · 依据第十七条、第十八条</span>${reportBadge}</div>
+      <h3>必须评审 · ${esc(g.methodLabel)}</h3>
+      <p class="reason">${reasons}</p>
+      <dl class="step0-facts">
+        <div><dt>合同类别</dt><dd>${esc(g.categoryLabel)}</dd></div>
+        <div><dt>牵头部门</dt><dd>${esc(g.lead)}</dd></div>
+        <div><dt>评审方式</dt><dd>${esc(g.methodLabel)}</dd></div>
+        <div><dt>上报审批</dt><dd>${esc(g.reportLabel)}</dd></div>
+        <div><dt>审批路径</dt><dd>${esc(g.approval)}</dd></div>
+        <div><dt>时限</dt><dd>${esc(g.timeline)}</dd></div>
+      </dl>
+      ${warning}${extraWarnings}
+    </div>
+    <section class="step0-block"><h4>制度依据</h4>${citations}</section>
+    <section class="step0-block"><h4>评审流程</h4>${process}</section>
+    <p class="step0-disclaimer">${esc(g.disclaimer)}</p>`;
+}
+
+function generateStep0Preview() {
+  const session = step0Session();
+  if (!session) {
+    showStep0Error(step0UnavailableMessage());
+    return;
+  }
+  const category = $("#step0-category")?.value || "";
+  if (!category) {
+    showStep0Error("请先选择合同类别；未选择不生成结论。");
+    invalidateStep0Preview("请选择合同类别；未选择不生成结论。");
+    updateStep0Controls();
+    return;
+  }
+  session.setMajor($("#step0-major")?.checked === true);
+  session.setGuarantee($("#step0-guarantee")?.checked === true);
+  session.setReport($("#step0-report")?.value);
+  session.setMethod($("#step0-method")?.value);
+  const result = session.generate();
+  if (!result.ok) {
+    showStep0Error(result.message);
+    invalidateStep0Preview(result.message);
+    updateStep0Controls();
+    return;
+  }
+  clearStep0Error();
+  renderStep0Preview(result);
+  updateStep0Controls();
+}
+
+function continueFromStep0(skip) {
+  clearStep0Error();
+  const session = step0Session();
+  if (!skip) {
+    if (!session) {
+      showStep0Error(`${step0UnavailableMessage()}请选择“跳过并继续”。`);
+      return;
+    }
+    const confirmation = session.confirm();
+    if (!confirmation.ok) {
+      showStep0Error(confirmation.message);
+      return;
+    }
+  } else if (session) {
+    session.skip();
+  }
+  // 重新读取当前合同/立场/重点；不使用打开第 0 步时的旧输入。
+  const check = validateReviewForm();
+  if (!check.ok) {
+    showStep0Error(check.message);
+    return;
+  }
+  // 仍走原 startReview：本地真实模式的 P0-3 发送确认在这里发生。
+  startReview(false);
+}
+
+function backFromStep0() {
+  clearStep0State();
+  showScreen("intake");
+}
+
 /* ---------------- review flow ---------------- */
 
 const STAGES = [
@@ -2886,34 +3297,45 @@ function abortActiveReview() {
   }
 }
 
+function validateReviewForm() {
+  const focus = getFocus();
+  if (!focus.length) return { ok: false, message: "至少保留一项重点审查。" };
+  const rawText = getTextForReview();
+  if (!rawText.trim()) {
+    return {
+      ok: false,
+      message: state.inputType === "file" ? "请先上传合同文件，或切换到“粘贴文本”。" : "请粘贴合同内容后再开始审查。",
+    };
+  }
+  if (state.inputType === "text" && rawText.trim().length < 50) {
+    return { ok: false, message: "内容太短，至少需要 50 字才能进行审查。" };
+  }
+  if (rawText.length > MAX_CONTRACT_CHARS) {
+    return { ok: false, message: `合同文本超过 ${MAX_CONTRACT_CHARS.toLocaleString("zh-CN")} 字，请拆分后再提交。` };
+  }
+  if (isLocalMode()) {
+    if (!isLocalPage()) {
+      return { ok: false, message: "本地真实模式只能从本地服务页面发起：请先启动服务并访问 http://127.0.0.1:8765。" };
+    }
+    if (state.inputType === "file" && state.file?.type !== "txt") {
+      return { ok: false, message: "本地真实模式仅支持 UTF-8 TXT 或粘贴文本；PDF/Word 请先转为文本。" };
+    }
+  }
+  return { ok: true, rawText, config: getConfig() };
+}
+
 async function startReview(fast = false) {
   clearFormError();
   const previousError = document.querySelector(".progress-error");
   if (previousError) previousError.remove();
-  const focus = getFocus();
-  if (!focus.length) { showFormError("至少保留一项重点审查。"); return; }
-  const rawText = getTextForReview();
-  if (!rawText.trim()) {
-    showFormError(state.inputType === "file" ? "请先上传合同文件，或切换到“粘贴文本”。" : "请粘贴合同内容后再开始审查。");
+  const check = validateReviewForm();
+  if (!check.ok) {
+    if (state.screen === "step0") showStep0Error(check.message);
+    else showFormError(check.message);
     return;
   }
-  if (state.inputType === "text" && rawText.trim().length < 50) {
-    showFormError("内容太短，至少需要 50 字才能进行审查。");
-    return;
-  }
-  if (rawText.length > MAX_CONTRACT_CHARS) {
-    showFormError(`合同文本超过 ${MAX_CONTRACT_CHARS.toLocaleString("zh-CN")} 字，请拆分后再提交。`);
-    return;
-  }
+  const rawText = check.rawText;
   if (isLocalMode()) {
-    if (!isLocalPage()) {
-      showFormError("本地真实模式只能从本地服务页面发起：请先启动服务并访问 http://127.0.0.1:8765。");
-      return;
-    }
-    if (state.inputType === "file" && state.file?.type !== "txt") {
-      showFormError("本地真实模式仅支持 UTF-8 TXT 或粘贴文本；PDF/Word 请先转为文本。");
-      return;
-    }
     const confirmed = window.confirm(
       "将把本次合同文本发送给 DeepSeek 进行初审。\n\n文本仅用于本次审查，服务端不落盘、不记录正文；请确认不含不适宜发送的敏感信息。是否继续？"
     );
@@ -2924,9 +3346,11 @@ async function startReview(fast = false) {
   }
   if (state.file?.simulated && !isLocalMode()) toast("演示模式：已用示例文本模拟 PDF/Word 解析");
 
+  // 只有真正进入审查（含通过 P0-3 发送确认）后，才清理第 0 步待继续状态。
+  clearStep0State();
   state.reviewText = rawText;
   state.reviewTitle = detectTitle(rawText);
-  state.reviewConfig = getConfig();
+  state.reviewConfig = check.config;
   state.cancelled = false;
   state.syncedUrl = "";
   state.feedback = {};
@@ -3766,10 +4190,13 @@ function bindEvents() {
   $$(".modal").forEach(m => m.addEventListener("click", e => { if (e.target === m) closeModals(); }));
   document.addEventListener("keydown", e => {
     if (e.key === "Escape") closeModals();
-    if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && state.screen === "intake") startReview();
+    if ((e.ctrlKey || e.metaKey) && e.key === "Enter" && state.screen === "intake") openStep0();
   });
 
-  $(".brand").addEventListener("click", () => showScreen("intake"));
+  $(".brand").addEventListener("click", () => {
+    clearStep0State();
+    showScreen("intake");
+  });
   $$(".input-tabs button").forEach(b => b.addEventListener("click", () => setInputType(b.dataset.input)));
   $("#contract-text").addEventListener("input", updateCharCount);
 
@@ -3783,17 +4210,28 @@ function bindEvents() {
   input.addEventListener("change", () => { handleFile(input.files[0]); input.value = ""; });
 
   $("#btn-sample").addEventListener("click", fillSample);
-  $("#btn-start").addEventListener("click", () => startReview(false));
+  $("#btn-start").addEventListener("click", openStep0);
   $("#btn-fast").addEventListener("click", () => {
     if (!getTextForReview()) fillSample();
+    // 快速查看示例结果保持原路径：直接展示 9 条问题，不经过第 0 步。
     startReview(true);
   });
+  $("#step0-category").addEventListener("change", onStep0CategoryChange);
+  ["step0-major", "step0-guarantee", "step0-report", "step0-method"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.addEventListener("change", onStep0ConditionsChange);
+  });
+  $("#step0-generate").addEventListener("click", generateStep0Preview);
+  $("#step0-confirm").addEventListener("click", () => continueFromStep0(false));
+  $("#step0-skip").addEventListener("click", () => continueFromStep0(true));
+  $("#step0-back").addEventListener("click", backFromStep0);
   $("#btn-cancel").addEventListener("click", () => {
     state.cancelled = true;
     abortActiveReview();
     state.timers.forEach(clearTimeout);
     state.timers = [];
     stopTimer();
+    clearStep0State();
     showScreen("intake");
     toast("已取消本次审查，未继续等待模型响应");
   });
@@ -3851,6 +4289,7 @@ function bindEvents() {
       $("#contract-text").value = state.result.contractText;
       updateCharCount();
     }
+    clearStep0State();
     showScreen("intake");
   });
 
@@ -3905,6 +4344,23 @@ function init() {
 }
 
 document.addEventListener("DOMContentLoaded", init);
+
+// 测试钩子：只暴露第 0 步的纯交互入口，不改变生产路径。
+if (typeof window !== "undefined") {
+  window.__contractReviewStep0 = {
+    open: openStep0,
+    generate: generateStep0Preview,
+    confirm: () => continueFromStep0(false),
+    skip: () => continueFromStep0(true),
+    back: backFromStep0,
+    clear: clearStep0State,
+    getSession: () => step0Session(),
+    getState: () => state.step0,
+    validate: validateReviewForm,
+    _setInputType: (type) => { state.inputType = type; },
+    _setApiMode: (mode) => { state.api = { mode }; },
+  };
+}
 })();
 
 </script>

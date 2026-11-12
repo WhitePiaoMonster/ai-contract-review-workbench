@@ -3,11 +3,16 @@
  * local_contract_review_server.mjs
  *
  * 本地合同审查服务。仅绑定 127.0.0.1，仅提供：
- * - GET /            白名单主页面
- * - GET /healthz     服务状态与上游是否已配置
- * - POST /api/review 合同初审（同源、JSON、严格字段校验）
+ * - GET /                                  白名单主页面
+ * - GET /合同审查工作台.html               主页面别名（评审指引页返回链接）
+ * - GET /合同评审流程指引.html             评审指引页
+ * - GET /contract-review-policy-core.js    共享纯规则模块
+ * - GET /data/合同评审制度库.js            制度库（运行包存在时）
+ * - GET /healthz                           服务状态与上游是否已配置
+ * - POST /api/review                       合同初审（同源、JSON、严格字段校验）
  *
- * 无通用代理、无任意文件读取、无 CORS、无依赖。API Key 只在服务端环境变量。
+ * 静态资源按精确 URL 白名单读取，无目录列表、无任意文件读取；无 CORS、无依赖。
+ * API Key 只在服务端环境变量。
  */
 import http from "node:http";
 import { readFile } from "node:fs/promises";
@@ -30,9 +35,51 @@ export const MAX_CONTRACT_CHARS_PUBLIC = MAX_CONTRACT_CHARS;
 const MAIN_PAGE_PATH = fileURLToPath(
   new URL("../demo/合同审查工作台.html", import.meta.url),
 );
+const GUIDE_PAGE_PATH = fileURLToPath(
+  new URL("../demo/合同评审流程指引.html", import.meta.url),
+);
+const POLICY_CORE_PATH = fileURLToPath(
+  new URL("../demo/contract-review-policy-core.js", import.meta.url),
+);
+const POLICY_DB_PATH = fileURLToPath(
+  new URL("../data/合同评审制度库.js", import.meta.url),
+);
 const ALLOWED_INPUT_KEYS = new Set(["contract_text", "stance", "focus"]);
+// 精确静态资源白名单：只按固定 URL 提供页面、共享规则和制度库。
+// 不提供目录、源码目录、SQLite/JSON/PDF、环境文件或任意路径读取。
+const STATIC_ROUTES = Object.freeze({
+  "/": {
+    pathKey: "htmlPath",
+    contentType: "text/html; charset=utf-8",
+    label: "page",
+  },
+  "/合同审查工作台.html": {
+    pathKey: "htmlPath",
+    contentType: "text/html; charset=utf-8",
+    label: "page",
+  },
+  "/合同评审流程指引.html": {
+    pathKey: "guidePath",
+    contentType: "text/html; charset=utf-8",
+    label: "guide",
+  },
+  "/contract-review-policy-core.js": {
+    pathKey: "corePath",
+    contentType: "text/javascript; charset=utf-8",
+    label: "policy_core",
+  },
+  "/data/合同评审制度库.js": {
+    pathKey: "dataPath",
+    contentType: "text/javascript; charset=utf-8",
+    label: "policy_db",
+  },
+});
 const ROUTE_LABELS = Object.freeze({
   "/": "page",
+  "/合同审查工作台.html": "page",
+  "/合同评审流程指引.html": "guide",
+  "/contract-review-policy-core.js": "policy_core",
+  "/data/合同评审制度库.js": "policy_db",
   "/healthz": "healthz",
   "/api/review": "review",
 });
@@ -106,6 +153,43 @@ function logStatus(logger, method, pathname, status, code) {
   } catch {
     // 日志失败不影响响应。
   }
+}
+
+function decodeStaticPathname(rawUrl) {
+  if (typeof rawUrl !== "string" || !rawUrl) return null;
+  const rawPath = rawUrl.split("?")[0].split("#")[0];
+  // 在 URL 规范化之前拒绝目录穿越和编码斜杠/反斜杠/点。
+  if (!rawPath.startsWith("/")) return null;
+  if (/%2f|%5c|%2e/i.test(rawPath)) return null;
+  if (rawPath.includes("\0") || rawPath.includes("\\")) return null;
+  let decoded;
+  try {
+    decoded = decodeURIComponent(rawPath);
+  } catch {
+    return null;
+  }
+  if (decoded.includes("\0") || decoded.includes("\\")) return null;
+  const segments = decoded.split("/");
+  if (segments.some((segment) => segment === ".." || segment === ".")) {
+    return null;
+  }
+  return decoded;
+}
+
+async function serveStaticFile(res, filePath, contentType) {
+  let body;
+  try {
+    body = await readFile(filePath);
+  } catch {
+    throw new HttpError(404, "NOT_FOUND");
+  }
+  res.writeHead(200, {
+    "Content-Type": contentType,
+    "Content-Length": body.length,
+    "Cache-Control": "no-store",
+    "X-Content-Type-Options": "nosniff",
+  });
+  res.end(body);
 }
 
 function sendJson(res, status, payload, options = {}) {
@@ -285,6 +369,7 @@ async function handleRequest(req, res, context) {
   } catch {
     pathname = "/";
   }
+  const decodedPathname = decodeStaticPathname(req.url);
 
   let status = 500;
   let code = "";
@@ -294,22 +379,22 @@ async function handleRequest(req, res, context) {
     if (!expectedHost || req.headers.host !== expectedHost) {
       throw new HttpError(403, "ORIGIN_DENIED");
     }
+    if (decodedPathname === null) {
+      throw new HttpError(404, "NOT_FOUND");
+    }
 
-    if (pathname === "/" && method === "GET") {
-      let html;
-      try {
-        html = await readFile(context.htmlPath);
-      } catch {
-        throw new HttpError(500, "INTERNAL_ERROR");
+    const staticRoute = Object.hasOwn(STATIC_ROUTES, decodedPathname)
+      ? STATIC_ROUTES[decodedPathname]
+      : null;
+    if (staticRoute) {
+      if (method !== "GET") {
+        throw new HttpError(405, "METHOD_NOT_ALLOWED");
       }
-      const body = html;
-      res.writeHead(200, {
-        "Content-Type": "text/html; charset=utf-8",
-        "Content-Length": body.length,
-        "Cache-Control": "no-store",
-        "X-Content-Type-Options": "nosniff",
-      });
-      res.end(body);
+      await serveStaticFile(
+        res,
+        context.paths[staticRoute.pathKey],
+        staticRoute.contentType,
+      );
       status = 200;
       return;
     }
@@ -332,7 +417,7 @@ async function handleRequest(req, res, context) {
       return;
     }
 
-    if (pathname === "/" || pathname === "/healthz") {
+    if (pathname === "/healthz") {
       throw new HttpError(405, "METHOD_NOT_ALLOWED");
     }
     throw new HttpError(404, "NOT_FOUND");
@@ -353,7 +438,13 @@ async function handleRequest(req, res, context) {
       sendError(res, 500, "INTERNAL_ERROR");
     }
   } finally {
-    logStatus(context.logger, method, pathname, status, code);
+    logStatus(
+      context.logger,
+      method,
+      decodedPathname === null ? pathname : decodedPathname,
+      status,
+      code,
+    );
   }
 }
 
@@ -371,11 +462,28 @@ export function createLocalReviewServer(options = {}) {
     typeof options.htmlPath === "string" && options.htmlPath.trim()
       ? resolve(options.htmlPath)
       : MAIN_PAGE_PATH;
+  const guidePath =
+    typeof options.guidePath === "string" && options.guidePath.trim()
+      ? resolve(options.guidePath)
+      : GUIDE_PAGE_PATH;
+  const corePath =
+    typeof options.corePath === "string" && options.corePath.trim()
+      ? resolve(options.corePath)
+      : POLICY_CORE_PATH;
+  const dataPath =
+    typeof options.dataPath === "string" && options.dataPath.trim()
+      ? resolve(options.dataPath)
+      : POLICY_DB_PATH;
   const logger =
     options.logger && typeof options.logger.log === "function"
       ? options.logger
       : console;
-  const context = { provider, htmlPath, logger, server: null };
+  const context = {
+    provider,
+    paths: { htmlPath, guidePath, corePath, dataPath },
+    logger,
+    server: null,
+  };
 
   const server = http.createServer((req, res) => {
     handleRequest(req, res, context).catch(() => {
