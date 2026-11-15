@@ -2,6 +2,7 @@
 /公司制度/
 /Workflow-law_check-draft-5848/
 /image*.png
+/资料文件/参考资料/*.png
 *.zip
 *.pdf
 *.docx
@@ -13,4 +14,6 @@ __pycache__/
 node_modules/
 /.local/
 # Internal policy extracts require a separate publication decision
+/运行文件/data/
+# Legacy path kept so an interrupted migration is not accidentally staged
 /AI合同审查工作台_面试作品集/data/
