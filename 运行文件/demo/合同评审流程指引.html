@@ -390,6 +390,18 @@ function compute() {
   });
 }
 
+function emptyResultHTML(title, message) {
+  return `<div class="empty-result"><h3>${esc(title)}</h3><p>${esc(message)}</p></div>`;
+}
+
+// 条件变化后旧结论不再对应当前表单，立即移除结果内的勾选和复制/下载/打印入口。
+function invalidateResult() {
+  $("#result").innerHTML = emptyResultHTML(
+    "条件已变更，请重新生成评审指引",
+    "旧结论、勾选及复制、下载、打印操作已清空，请按当前条件点击“生成评审指引”。",
+  );
+}
+
 function renderConclusion(g) {
   const reportBadge = g.report === "none" ? "" : `<span class="badge">${esc(g.reportLabel)}</span>`;
   const reasons = g.reasons.length ? g.reasons.map(r => `· ${esc(r)}`).join("<br>") : "· 该合同类别未触发强制会议条件，可按线上评审推进；如出现重大、复杂、争议或潜在违约情形，应升级为会议评审。";
@@ -545,7 +557,7 @@ function buildMarkdown(g) {
 function renderResult() {
   const g = compute();
   if (!g.ok) {
-    $("#result").innerHTML = `<div class="empty-result"><h3>无法生成评审指引</h3><p>${esc(g.message)}</p></div>`;
+    $("#result").innerHTML = emptyResultHTML("无法生成评审指引", g.message);
     return;
   }
   const html = `${renderConclusion(g)}
@@ -570,9 +582,15 @@ function bindResultActions(g) {
     const p = $("#chk-progress"); if (p) p.textContent = `已确认 ${done} / ${all.length} 项`;
   };
   $$("#result input[data-check]").forEach(x => x.addEventListener("change", updateProgress));
-  $("#btn-copy")?.addEventListener("click", async () => {
-    try { await navigator.clipboard.writeText(buildMarkdown(g)); toast("指引已复制"); }
-    catch { toast("复制失败，请手动选择文本"); }
+  const copyButton = $("#btn-copy");
+  copyButton?.addEventListener("click", async () => {
+    const stillCurrent = () => copyButton.isConnected !== false;
+    try {
+      await navigator.clipboard.writeText(buildMarkdown(g));
+      if (stillCurrent()) toast("指引已复制");
+    } catch {
+      if (stillCurrent()) toast("复制失败，请手动选择文本");
+    }
   });
   $("#btn-download")?.addEventListener("click", () => {
     const md = buildMarkdown(g);
@@ -620,14 +638,24 @@ function reset() {
   $("#report").value = "none";
   $("#method").value = "auto";
   syncCategoryMeta();
-  $("#result").innerHTML = `<div class="empty-result"><h3>选择合同类别，生成评审指引</h3><p>左侧默认展示“项目投资协议”的示例。你也可以选择其他类别、勾选重大/担保事项，或指定上报层级。</p></div>`;
+  $("#result").innerHTML = emptyResultHTML(
+    "选择合同类别，生成评审指引",
+    "左侧默认展示“项目投资协议”的示例。你也可以选择其他类别、勾选重大/担保事项，或指定上报层级。",
+  );
 }
 
 function init() {
   fillCategories();
   $("#category").value = "5";
   syncCategoryMeta();
-  $("#category").addEventListener("change", syncCategoryMeta);
+  $("#category").addEventListener("change", () => {
+    syncCategoryMeta();
+    invalidateResult();
+  });
+  $("#major").addEventListener("change", invalidateResult);
+  $("#guarantee").addEventListener("change", invalidateResult);
+  $("#report").addEventListener("change", invalidateResult);
+  $("#method").addEventListener("change", invalidateResult);
   $("#btn-generate").addEventListener("click", () => generate(true));
   $("#btn-reset").addEventListener("click", reset);
   $$(".quick").forEach(b => b.addEventListener("click", () => {
