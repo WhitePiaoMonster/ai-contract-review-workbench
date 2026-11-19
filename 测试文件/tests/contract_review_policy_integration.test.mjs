@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import http from "node:http";
-import { access, readFile } from "node:fs/promises";
+import { access, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import vm from "node:vm";
@@ -9,6 +11,19 @@ import {
   createLocalReviewServer,
   HOST,
 } from "../../运行文件/tools/local_contract_review_server.mjs";
+import {
+  MAX_DOCX_UNCOMPRESSED_BYTES,
+  MAX_DOCX_XML_BYTES,
+  MAX_FILE_BYTES,
+  MAX_PDF_PAGES,
+  PARSE_TIMEOUT_MS,
+  extractDocxTextFromXml,
+  finalizeParsedWorkerResult,
+  inspectZipDirectory,
+  layoutPdfTextItems,
+  parsePdfBuffer,
+  readDocxDocumentXml,
+} from "../../运行文件/demo/contract-document-parser.mjs";
 
 const TEST_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const CORE_PATH = fileURLToPath(
@@ -816,6 +831,765 @@ test("主页面缺数据跳过时仍进入原 P0-3 发送确认，不越过确�
   );
 });
 
+test("主页面真实模式：PDF/DOCX 必须完成本机解析并明确确认，演示占位不能冒充", () => {
+  const { sandbox, hook } = setupMain();
+  hook._setInputType("file");
+  hook._setApiMode("local");
+  sandbox.location.protocol = "http:";
+  sandbox.location.hostname = "127.0.0.1";
+
+  const baseFile = {
+    name: "虚构合同.pdf",
+    size: 1024,
+    type: "pdf",
+    text: "虚构合同正文。".repeat(10),
+    parseState: "ready",
+    confirmed: false,
+    simulated: false,
+  };
+  hook._setFile({ ...baseFile, parseState: "parsing" });
+  assert.match(hook.validate().message, /解析|读取/);
+
+  hook._setFile({ ...baseFile, parseState: "ready", confirmed: false });
+  assert.match(hook.validate().message, /核对|确认/);
+
+  hook._setFile({ ...baseFile, parseState: "simulated", confirmed: true, simulated: true });
+  assert.match(hook.validate().message, /占位|重新选择/);
+
+  hook._setFile({ ...baseFile, parseState: "ready", confirmed: true });
+  const valid = hook.validate();
+  assert.equal(valid.ok, true);
+  assert.equal(valid.rawText, baseFile.text);
+
+  hook._setApiMode("demo");
+  hook._setFile({
+    ...baseFile,
+    name: "虚构演示.doc",
+    type: "doc",
+    parseState: "simulated",
+    confirmed: true,
+    simulated: true,
+  });
+  assert.equal(hook.validate().ok, true);
+  hook._setApiMode("local");
+
+  hook._invalidateFile();
+  assert.equal(hook._getFile(), null);
+  assert.match(hook.validate().message, /选择/);
+
+  assert.match(MAIN_HTML, /PDF 最多 300 页/);
+  assert.match(MAIN_HTML, /解压后最多 50 MiB/);
+  assert.match(MAIN_HTML, /单文件最多 10 MiB/);
+  assert.match(MAIN_HTML, /正文最多 20,000 字/);
+  assert.match(MAIN_HTML, /id="parse-preview-text"/);
+  assert.match(MAIN_HTML, /id="parse-confirm"/);
+  assert.match(MAIN_HTML, /text\.textContent = result\.text/);
+  assert.match(MAIN_HTML, /result\.warnings/);
+});
+
+function testCrc32(bytes) {
+  let crc = 0xffffffff;
+  for (const byte of bytes) {
+    crc ^= byte;
+    for (let bit = 0; bit < 8; bit += 1) {
+      crc = (crc & 1) !== 0 ? 0xedb88320 ^ (crc >>> 1) : crc >>> 1;
+    }
+  }
+  return (crc ^ 0xffffffff) >>> 0;
+}
+
+function makeStoredZip(entries) {
+  const localParts = [];
+  const centralParts = [];
+  let offset = 0;
+  for (const entry of entries) {
+    const name = Buffer.from(entry.name, "utf8");
+    const data = Buffer.from(entry.content || "", "utf8");
+    const declaredUncompressed = entry.declaredUncompressed ?? data.length;
+    const crc32 = entry.crc32 ?? testCrc32(data);
+    const flags = entry.flags ?? 0;
+    const local = Buffer.alloc(30);
+    local.writeUInt32LE(0x04034b50, 0);
+    local.writeUInt16LE(20, 4);
+    local.writeUInt16LE(flags, 6);
+    local.writeUInt16LE(0, 8);
+    local.writeUInt32LE(crc32 >>> 0, 14);
+    local.writeUInt32LE(data.length, 18);
+    local.writeUInt32LE(declaredUncompressed, 22);
+    local.writeUInt16LE(name.length, 26);
+    localParts.push(local, name, data);
+
+    const central = Buffer.alloc(46);
+    central.writeUInt32LE(0x02014b50, 0);
+    central.writeUInt16LE(20, 4);
+    central.writeUInt16LE(20, 6);
+    central.writeUInt16LE(flags, 8);
+    central.writeUInt16LE(0, 10);
+    central.writeUInt32LE(crc32 >>> 0, 16);
+    central.writeUInt32LE(data.length, 20);
+    central.writeUInt32LE(declaredUncompressed, 24);
+    central.writeUInt16LE(name.length, 28);
+    central.writeUInt32LE(offset, 42);
+    centralParts.push(central, name);
+    offset += local.length + name.length + data.length;
+  }
+  const centralDirectory = Buffer.concat(centralParts);
+  const eocd = Buffer.alloc(22);
+  eocd.writeUInt32LE(0x06054b50, 0);
+  eocd.writeUInt16LE(entries.length, 8);
+  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt32LE(centralDirectory.length, 12);
+  eocd.writeUInt32LE(offset, 16);
+  return new Uint8Array(Buffer.concat([...localParts, centralDirectory, eocd]));
+}
+
+test("PDF 文本按页顺序组合，空文字页与页数上限整体拒绝", async () => {
+  const pdfBytes = new TextEncoder().encode("%PDF-1.7\n");
+
+  const fakePdf = (numPages, pageItems) => ({
+    getDocument: () => ({
+      promise: Promise.resolve({
+        numPages,
+        getPage: async (pageNumber) => ({
+          getTextContent: async () => ({ items: pageItems[pageNumber - 1] || [] }),
+          cleanup() {},
+        }),
+      }),
+      onPassword: null,
+      destroy() {},
+    }),
+  });
+
+  const parsed = await parsePdfBuffer(pdfBytes, {
+    loadPdfJs: async () => fakePdf(2, [
+      [{ str: "第一页第一行", transform: [0, 0, 0, 12, 20, 100], width: 72, hasEOL: true }],
+      [{ str: "第二页", transform: [0, 0, 0, 12, 20, 100], width: 36, hasEOL: true }],
+    ]),
+  });
+  assert.equal(parsed.pageCount, 2);
+  assert.equal(parsed.text, "第一页第一行\n\n第二页");
+  assert.match(parsed.warnings.join("\n"), /双栏|表格/);
+
+  await assert.rejects(
+    parsePdfBuffer(pdfBytes, {
+      loadPdfJs: async () => fakePdf(2, [
+        [{ str: "有文字", transform: [0, 0, 0, 12, 20, 100], width: 36, hasEOL: true }],
+        [],
+      ]),
+    }),
+    (error) => error.code === "PDF_NO_TEXT_PAGES" && error.pages.includes(2),
+  );
+
+  await assert.rejects(
+    parsePdfBuffer(pdfBytes, {
+      loadPdfJs: async () => fakePdf(MAX_PDF_PAGES + 1, []),
+    }),
+    (error) => error.code === "PDF_PAGE_LIMIT",
+  );
+
+  await assert.rejects(
+    parsePdfBuffer(new TextEncoder().encode("not a pdf"), {
+      loadPdfJs: async () => fakePdf(1, []),
+    }),
+    (error) => error.code === "PDF_SIGNATURE",
+  );
+
+  await assert.rejects(
+    parsePdfBuffer(pdfBytes, {
+      loadPdfJs: async () => ({
+        getDocument: () => {
+          let task;
+          const promise = new Promise((_, reject) => {
+            setTimeout(() => {
+              if (task.onPassword) task.onPassword(() => {}, 1);
+              else reject(new Error("未收到密码回调"));
+            }, 0);
+          });
+          task = { promise, onPassword: null, destroy() {} };
+          return task;
+        },
+      }),
+    }),
+    (error) => error.code === "PDF_PASSWORD" && /密码/.test(error.message),
+  );
+
+  const lines = layoutPdfTextItems([
+    { str: "左栏", transform: [0, 0, 0, 10, 10, 100], width: 20, hasEOL: false },
+    { str: "右栏", transform: [0, 0, 0, 10, 200, 100], width: 20, hasEOL: true },
+    { str: "下一行", transform: [0, 0, 0, 10, 10, 84], width: 30, hasEOL: true },
+  ]);
+  assert.match(lines, /右栏/);
+  assert.match(lines, /下一行/);
+});
+
+test("PDF 使用 useWorkerFetch 获取 CMap/字体，资源失败时不可静默作为正文", async () => {
+  const pdfBytes = new TextEncoder().encode("%PDF-1.7\n");
+  let seenOptions = null;
+  const fakePdf = (numPages, pageItems) => ({
+    getDocument: (options) => {
+      seenOptions = options;
+      return {
+        promise: Promise.resolve({
+          numPages,
+          getPage: async (pageNumber) => ({
+            getTextContent: async () => ({ items: pageItems[pageNumber - 1] || [] }),
+            cleanup() {},
+          }),
+        }),
+        onPassword: null,
+        destroy: async () => {},
+      };
+    },
+  });
+
+  await parsePdfBuffer(pdfBytes, {
+    loadPdfJs: async () => fakePdf(1, [
+      [{ str: "正文", transform: [0, 0, 0, 12, 20, 100], width: 24, hasEOL: true }],
+    ]),
+  });
+  assert.equal(seenOptions.useWorkerFetch, true);
+  assert.equal(seenOptions.cMapPacked, true);
+  assert.match(seenOptions.cMapUrl, /\/document-parser\/cmaps\/$/);
+  assert.match(seenOptions.standardFontDataUrl, /\/document-parser\/standard_fonts\/$/);
+  assert.equal(seenOptions.useWasm, false);
+  assert.equal(seenOptions.isEvalSupported, false);
+
+  const originalFetch = globalThis.fetch;
+  const cmapUrl = new URL(
+    "../../运行文件/demo/document-parser/cmaps/Missing.bcmap",
+    import.meta.url,
+  ).href;
+  let destroyCalls = 0;
+  try {
+    globalThis.fetch = async (url) => {
+      assert.equal(String(url), cmapUrl);
+      return { ok: false, status: 404 };
+    };
+    await assert.rejects(
+      async () =>
+        parsePdfBuffer(pdfBytes, {
+          loadPdfJs: async () => ({
+            getDocument: () => ({
+              promise: Promise.resolve({
+                numPages: 1,
+                getPage: async () => ({
+                  getTextContent: async () => {
+                    // 模拟 PDF.js 内部吞掉 CMap 404 后仍返回文字的情况。
+                    await globalThis.fetch(cmapUrl);
+                    return {
+                      items: [
+                        {
+                          str: "降级文字",
+                          transform: [0, 0, 0, 12, 20, 100],
+                          width: 48,
+                          hasEOL: true,
+                        },
+                      ],
+                    };
+                  },
+                  cleanup() {},
+                }),
+              }),
+              onPassword: null,
+              destroy: async () => {
+                destroyCalls += 1;
+                // 异步清理拒绝必须被吞掉，不能变成未处理拒绝。
+                throw new Error("destroy should be swallowed");
+              },
+            }),
+          }),
+        }),
+      (error) =>
+        error.code === "PARSER_ASSETS_MISSING" && /字体|码表|资源/.test(error.message),
+    );
+    assert.equal(destroyCalls, 1);
+    await new Promise((resolve) => setImmediate(resolve));
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+const WORD_NS = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+
+function wordNode(localName, children = [], text = "") {
+  return { namespaceURI: WORD_NS, localName, children, textContent: text };
+}
+
+function wRun(text) {
+  return wordNode("r", [wordNode("t", [], text)]);
+}
+
+function wParagraph(children) {
+  return wordNode("p", children);
+}
+
+function fakeWordDocument(body, { parserError = false } = {}) {
+  if (parserError) {
+    return {
+      documentElement: { namespaceURI: "", localName: "parsererror", children: [] },
+      getElementsByTagName: (name) => (name === "parsererror" ? [{}] : []),
+    };
+  }
+  return {
+    documentElement: wordNode("document", body ? [body] : []),
+    getElementsByTagName: () => [],
+  };
+}
+
+function makeFakeDOMParser(document) {
+  return class {
+    parseFromString(xml, type) {
+      this.lastXml = xml;
+      this.lastType = type;
+      return document;
+    }
+  };
+}
+
+function makeMockJSZipArchive(entryContents, fileCalls, streams, chunkOverrides = {}) {
+  return {
+    loadAsync: async () => ({
+      file(name) {
+        fileCalls.push(name);
+        if (!(name in entryContents)) return null;
+        const chunks =
+          chunkOverrides[name] || [new TextEncoder().encode(entryContents[name])];
+        let paused = false;
+        return {
+          internalStream() {
+            const handlers = {};
+            const stream = {
+              on(event, handler) {
+                handlers[event] = handler;
+                return stream;
+              },
+              pause() {
+                paused = true;
+              },
+              resume() {
+                queueMicrotask(() => {
+                  for (const chunk of chunks) {
+                    if (paused) return;
+                    handlers.data?.(chunk);
+                  }
+                  if (!paused) handlers.end?.();
+                });
+              },
+              isPaused: () => paused,
+            };
+            streams.push({ name, stream });
+            return stream;
+          },
+          async() {
+            throw new Error("正文 XML 必须走 internalStream 流式读取");
+          },
+        };
+      },
+    }),
+  };
+}
+
+test("DOCX 通过 JSZip 只解压正文 XML，主线程按 w:p/w:tbl 顺序提取", async () => {
+  const zipLike = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]);
+  const documentXml =
+    "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body/></w:document>";
+  const zipInfo = {
+    names: new Set(["[Content_Types].xml", "word/document.xml"]),
+    entries: [
+      { name: "word/document.xml", compressionMethod: 8, uncompressedSize: 100 },
+    ],
+    mediaCount: 2,
+    embeddedObjectCount: 0,
+    headerFooterCount: 1,
+    noteCount: 1,
+    totalUncompressedBytes: 1024,
+  };
+  const fileCalls = [];
+  const streams = [];
+  const jsZip = makeMockJSZipArchive(
+    {
+      "word/document.xml": documentXml,
+      "word/media/image1.png": "不应读取图片",
+      "word/_rels/document.xml.rels": "不应读取外部关系",
+    },
+    fileCalls,
+    streams,
+  );
+  const read = await readDocxDocumentXml(zipLike, {
+    inspectZip: () => zipInfo,
+    loadJSZip: async () => jsZip,
+  });
+  assert.equal(read.documentXml, documentXml);
+  assert.deepEqual(fileCalls, ["word/document.xml"]);
+  assert.equal(streams.length, 1);
+  assert.equal(streams[0].name, "word/document.xml");
+
+  const body = wordNode("body", [
+    wParagraph([wRun("标题"), wordNode("br"), wRun("第二行")]),
+    wParagraph([
+      wRun("正文"),
+      wordNode("tab"),
+      wRun("值"),
+      wordNode("drawing", [
+        wordNode("txbxContent", [wParagraph([wRun("图中文字")])]),
+      ]),
+    ]),
+    wordNode("tbl", [
+      wordNode("tblPr", []),
+      wordNode("tblGrid", []),
+      wordNode("tr", [
+        wordNode("trPr", []),
+        wordNode("tc", [
+          wordNode("tcPr", []),
+          wParagraph([wRun("甲一")]),
+          wParagraph([wRun("甲二")]),
+        ]),
+        wordNode("tc", [wordNode("tcPr", []), wParagraph([wRun("乙")])]),
+      ]),
+      wordNode("tr", [
+        wordNode("trPr", []),
+        wordNode("tc", [wordNode("tcPr", []), wParagraph([wRun("丙")])]),
+        wordNode("tc", [wordNode("tcPr", []), wParagraph([wRun("丁")])]),
+      ]),
+    ]),
+    wParagraph([wRun("尾注")]),
+  ]);
+  const parsed = extractDocxTextFromXml(read.documentXml, read.meta, {
+    DOMParser: makeFakeDOMParser(fakeWordDocument(body)),
+  });
+  assert.equal(
+    parsed.text,
+    "标题\n第二行\n正文\t值\n甲一\n甲二 | 乙\n丙 | 丁\n尾注",
+  );
+  assert.equal(parsed.charCount, parsed.text.length);
+  assert.match(parsed.warnings.join("\n"), /图片|绘图/);
+  assert.match(parsed.warnings.join("\n"), /文本框/);
+  assert.match(parsed.warnings.join("\n"), /页眉|页脚/);
+  assert.match(parsed.warnings.join("\n"), /脚注|尾注|批注/);
+  assert.match(parsed.warnings.join("\n"), /表格/);
+  assert.doesNotMatch(parsed.warnings.join("\n"), /未支持的正文结构/);
+
+  let parseType = "";
+  class RecordingParser {
+    parseFromString(_xml, type) {
+      parseType = type;
+      return fakeWordDocument(body);
+    }
+  }
+  const finalized = finalizeParsedWorkerResult(
+    { format: "docx", documentXml: read.documentXml, meta: read.meta },
+    { DOMParser: RecordingParser },
+  );
+  assert.equal(parseType, "application/xml");
+  assert.equal(finalized.text, parsed.text);
+});
+
+test("DOCX 正文拒绝内容控件、嵌入对象、DOCTYPE、解析错误与缺失 w:body", async () => {
+  const documentXml = "<w:document/>";
+  const rejectWith = async (body, code, pattern, options = {}) =>
+    assert.rejects(
+      async () =>
+        extractDocxTextFromXml(documentXml, options.meta || {}, {
+          DOMParser: makeFakeDOMParser(
+            fakeWordDocument(body, { parserError: options.parserError === true }),
+          ),
+        }),
+      (error) => error.code === code && pattern.test(error.message),
+    );
+
+  await rejectWith(
+    wordNode("body", [
+      wordNode("sdt", [wordNode("sdtContent", [wParagraph([wRun("控件正文")])])]),
+    ]),
+    "DOCX_UNSUPPORTED_STRUCTURE",
+    /内容控件/,
+  );
+  await rejectWith(
+    wordNode("body", [
+      wParagraph([wRun("正文"), wordNode("object", [wParagraph([wRun("嵌入")])])]),
+    ]),
+    "DOCX_UNSUPPORTED_STRUCTURE",
+    /嵌入对象|外部内容/,
+  );
+  await assert.rejects(
+    async () =>
+      extractDocxTextFromXml(
+        "<!DOCTYPE w:document [<!ENTITY x \"y\">]><w:document/>",
+        {},
+        { DOMParser: makeFakeDOMParser(fakeWordDocument(wordNode("body", []))) },
+      ),
+    (error) => error.code === "DOCX_XML_UNSAFE" && /DOCTYPE|实体/.test(error.message),
+  );
+  await rejectWith(null, "DOCX_XML_INVALID", /解析失败|损坏/, {
+    parserError: true,
+  });
+  await assert.rejects(
+    async () =>
+      extractDocxTextFromXml(
+        "<w:document/>",
+        {},
+        { DOMParser: makeFakeDOMParser(fakeWordDocument(null)) },
+      ),
+    (error) => error.code === "DOCX_INVALID" && /w:body/.test(error.message),
+  );
+  await assert.rejects(
+    async () =>
+      extractDocxTextFromXml(
+        "<w:document/>",
+        {},
+        {
+          DOMParser: makeFakeDOMParser({
+            documentElement: {
+              namespaceURI: "urn:not-word",
+              localName: "document",
+              children: [],
+            },
+            getElementsByTagName: () => [],
+          }),
+        },
+      ),
+    (error) => error.code === "DOCX_INVALID" && /w:document/.test(error.message),
+  );
+});
+
+test("DOCX 有图但含正文时给出缺失警告；只有图时阻断，并处理修订与超长", async () => {
+  const documentXml = "<w:document/>";
+  const imageOnlyBody = wordNode("body", [
+    wParagraph([
+      wordNode("drawing", [
+        wordNode("txbxContent", [wParagraph([wRun("图中文字")])]),
+      ]),
+    ]),
+  ]);
+  await assert.rejects(
+    async () =>
+      extractDocxTextFromXml(documentXml, { mediaCount: 1 }, {
+        DOMParser: makeFakeDOMParser(fakeWordDocument(imageOnlyBody)),
+      }),
+    (error) => error.code === "DOCX_NO_TEXT" && /图片/.test(error.message),
+  );
+
+  const revisionBody = wordNode("body", [
+    wParagraph([
+      wordNode("ins", [wRun("插入文字")]),
+      wordNode("del", [
+        wordNode("r", [wordNode("delText", [], "删除文字")]),
+      ]),
+    ]),
+  ]);
+  const revision = extractDocxTextFromXml(documentXml, {}, {
+    DOMParser: makeFakeDOMParser(fakeWordDocument(revisionBody)),
+  });
+  assert.equal(revision.text, "插入文字");
+  assert.doesNotMatch(revision.text, /删除文字/);
+  assert.match(revision.warnings.join("\n"), /修订/);
+
+  const longBody = wordNode("body", [
+    wParagraph([wRun("虚".repeat(20001))]),
+  ]);
+  await assert.rejects(
+    async () =>
+      extractDocxTextFromXml(documentXml, {}, {
+        DOMParser: makeFakeDOMParser(fakeWordDocument(longBody)),
+      }),
+    (error) => error.code === "CONTENT_TOO_LONG",
+  );
+});
+
+test("DOCX JSZip 边界：声明/实际正文 XML 超限即拒绝，中央目录仍先校验", async () => {
+  const zipLike = new Uint8Array([0x50, 0x4b, 0x03, 0x04, 0, 0, 0, 0]);
+  const baseInfo = {
+    names: new Set(["[Content_Types].xml", "word/document.xml"]),
+    entries: [
+      { name: "word/document.xml", compressionMethod: 8, uncompressedSize: 64 },
+    ],
+    mediaCount: 0,
+    embeddedObjectCount: 0,
+    headerFooterCount: 0,
+    noteCount: 0,
+  };
+  let loadCalls = 0;
+  await assert.rejects(
+    async () =>
+      readDocxDocumentXml(zipLike, {
+        inspectZip: () => ({
+          ...baseInfo,
+          entries: [
+            {
+              name: "word/document.xml",
+              compressionMethod: 8,
+              uncompressedSize: MAX_DOCX_XML_BYTES + 1,
+            },
+          ],
+        }),
+        loadJSZip: async () => {
+          loadCalls += 1;
+          throw new Error("不应加载 JSZip");
+        },
+      }),
+    (error) => error.code === "DOCX_XML_TOO_LARGE",
+  );
+  assert.equal(loadCalls, 0);
+
+  const fileCalls = [];
+  const streams = [];
+  const oversized = new Uint8Array(MAX_DOCX_XML_BYTES);
+  const jsZip = makeMockJSZipArchive(
+    { "word/document.xml": "<w:document/>" },
+    fileCalls,
+    streams,
+    { "word/document.xml": [oversized, new Uint8Array([1])] },
+  );
+  await assert.rejects(
+    async () =>
+      readDocxDocumentXml(zipLike, {
+        inspectZip: () => baseInfo,
+        loadJSZip: async () => jsZip,
+      }),
+    (error) => error.code === "DOCX_XML_TOO_LARGE",
+  );
+  assert.deepEqual(fileCalls, ["word/document.xml"]);
+  assert.equal(streams[0].stream.isPaused(), true);
+
+  await assert.rejects(
+    async () =>
+      readDocxDocumentXml(zipLike, {
+        inspectZip: () => baseInfo,
+        loadJSZip: async () => ({ loadAsync: async () => ({ file: () => null }) }),
+      }),
+    (error) => error.code === "DOCX_INVALID",
+  );
+  const doctypeCalls = [];
+  const doctypeStreams = [];
+  await assert.rejects(
+    async () =>
+      readDocxDocumentXml(zipLike, {
+        inspectZip: () => baseInfo,
+        loadJSZip: async () =>
+          makeMockJSZipArchive(
+            { "word/document.xml": "<!DOCTYPE w:document><w:document/>" },
+            doctypeCalls,
+            doctypeStreams,
+          ),
+      }),
+    (error) => error.code === "DOCX_XML_UNSAFE" && /DOCTYPE|实体/.test(error.message),
+  );
+  await assert.rejects(
+    async () =>
+      readDocxDocumentXml(zipLike, {
+        inspectZip: () => baseInfo,
+        loadJSZip: async () => ({}),
+      }),
+    (error) => error.code === "PARSER_ASSETS_MISSING",
+  );
+});
+
+test("DOCX 压缩包签名、加密与中央目录上限在 JSZip 之前拒绝", async () => {
+  assert.equal(MAX_FILE_BYTES, 10 * 1024 * 1024);
+  assert.equal(MAX_DOCX_UNCOMPRESSED_BYTES, 50 * 1024 * 1024);
+  assert.equal(MAX_DOCX_XML_BYTES, 2 * 1024 * 1024);
+  assert.equal(PARSE_TIMEOUT_MS, 45000);
+  assert.match(MAIN_HTML, /timeoutMs: 45000/);
+  assert.match(MAIN_HTML, /正文 XML 最多 2 MiB/);
+
+  await assert.rejects(
+    Promise.resolve().then(() => inspectZipDirectory(new Uint8Array([1, 2, 3]))),
+    (error) => error.code === "DOCX_SIGNATURE",
+  );
+  await assert.rejects(
+    async () =>
+      readDocxDocumentXml(
+        new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]),
+        { loadJSZip: async () => ({}) },
+      ),
+    (error) => error.code === "DOCX_ENCRYPTED" && /密码|加密/.test(error.message),
+  );
+
+  const realZip = makeStoredZip([
+    { name: "[Content_Types].xml", content: "<Types/>" },
+    {
+      name: "word/document.xml",
+      content: "<w:document><w:body><w:p><w:r><w:t>标题</w:t></w:r></w:p><w:tbl><w:tr><w:tc><w:p><w:r><w:t>表格</w:t></w:r></w:p></w:tc></w:tr></w:tbl></w:body></w:document>",
+    },
+  ]);
+  const zipInfoFromRealZip = inspectZipDirectory(realZip);
+  assert.equal(zipInfoFromRealZip.totalEntries, 2);
+  assert.equal(zipInfoFromRealZip.mediaCount, 0);
+  assert.equal(zipInfoFromRealZip.totalUncompressedBytes > 0, true);
+
+  await assert.rejects(
+    Promise.resolve().then(() =>
+      inspectZipDirectory(
+        makeStoredZip([
+          { name: "[Content_Types].xml", content: "<Types/>" },
+          {
+            name: "word/document.xml",
+            content: "<w:document/>",
+            declaredUncompressed: MAX_DOCX_UNCOMPRESSED_BYTES + 1,
+          },
+        ]),
+      ),
+    ),
+    (error) => error.code === "DOCX_TOO_LARGE_UNCOMPRESSED",
+  );
+
+  await assert.rejects(
+    Promise.resolve().then(() =>
+      inspectZipDirectory(
+        makeStoredZip([
+          {
+            name: "[Content_Types].xml",
+            content: "<Types/>",
+            flags: 1,
+          },
+        ]),
+      ),
+    ),
+    (error) => error.code === "DOCX_ENCRYPTED",
+  );
+});
+
+test("DOCX 正文按中央目录校验 CRC-32 与声明大小，损坏拒绝且正确样例成功", async () => {
+  const documentXml =
+    "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\"><w:body/></w:document>";
+  const contentBytes = new TextEncoder().encode(documentXml);
+  const zipEntries = (overrides = {}) => [
+    { name: "[Content_Types].xml", content: "<Types/>" },
+    { name: "word/document.xml", content: documentXml, ...overrides },
+  ];
+  const readWith = (zipBytes) =>
+    readDocxDocumentXml(zipBytes, {
+      loadJSZip: async () =>
+        makeMockJSZipArchive({ "word/document.xml": documentXml }, [], []),
+    });
+
+  const validZip = makeStoredZip(zipEntries());
+  const documentEntry = inspectZipDirectory(validZip).entries.find(
+    (entry) => entry.name === "word/document.xml",
+  );
+  assert.equal(typeof documentEntry.crc32, "number");
+  assert.equal(documentEntry.uncompressedSize, contentBytes.byteLength);
+  const read = await readWith(validZip);
+  assert.equal(read.documentXml, documentXml);
+
+  const badCrcZip = makeStoredZip(
+    zipEntries({ crc32: (documentEntry.crc32 ^ 0xffffffff) >>> 0 }),
+  );
+  assert.equal(badCrcZip.length, validZip.length);
+  await assert.rejects(
+    () => readWith(badCrcZip),
+    (error) => error.code === "DOCX_INVALID" && /CRC-32/.test(error.message),
+  );
+
+  const badSizeZip = makeStoredZip(
+    zipEntries({ declaredUncompressed: contentBytes.byteLength + 1 }),
+  );
+  await assert.rejects(
+    () => readWith(badSizeZip),
+    (error) => error.code === "DOCX_INVALID" && /大小/.test(error.message),
+  );
+});
+
 /* ---------------- static server whitelist ---------------- */
 
 function startServer(options, callback) {
@@ -1007,4 +1781,95 @@ test("默认运行包缺少真实制度库时，制度库路由也只是 404，�
     assert.equal(response.status, 404);
     assert.equal(response.json?.error?.code, "NOT_FOUND");
   });
+});
+
+test("文档解析资源只按固定文件与安全扩展名白名单提供，缺失安全 404", async () => {
+  const root = await mkdtemp(join(tmpdir(), "contract-review-parser-assets-"));
+  const assets = [
+    ["pdf.mjs", "export const fixture = 'pdf';"],
+    ["pdf.worker.mjs", "export const fixture = 'worker';"],
+    ["jszip.min.js", "self.JSZip = { loadAsync() {} };"],
+    ["cmaps/UniGB-UCS2-H.bcmap", "bcmap"],
+    ["standard_fonts/FoxitSans.pfb", "pfb"],
+    ["standard_fonts/FoxitSans.ttf", "ttf"],
+    ["wasm/openjpeg.wasm", "wasm"],
+    ["icc/display.icc", "icc"],
+  ];
+  try {
+    for (const [relativeName, content] of assets) {
+      const target = join(root, relativeName);
+      await mkdir(dirname(target), { recursive: true });
+      await writeFile(target, content);
+    }
+    await withStaticServer({ documentParserRoot: root }, async ({ port, logs }) => {
+      const parserModule = await request(port, { path: "/contract-document-parser.mjs" });
+      assert.equal(parserModule.status, 200);
+      assert.match(parserModule.headers["content-type"], /javascript/);
+
+      const parserWorker = await request(port, {
+        path: "/contract-document-parser.worker.mjs",
+      });
+      assert.equal(parserWorker.status, 200);
+      assert.match(parserWorker.headers["content-type"], /javascript/);
+
+      const expected = [
+        ["/document-parser/pdf.mjs", /javascript/],
+        ["/document-parser/pdf.worker.mjs", /javascript/],
+        ["/document-parser/jszip.min.js", /javascript/],
+        ["/document-parser/cmaps/UniGB-UCS2-H.bcmap", /application\/octet-stream/],
+        ["/document-parser/standard_fonts/FoxitSans.pfb", /application\/octet-stream/],
+        ["/document-parser/standard_fonts/FoxitSans.ttf", /font\/ttf/],
+      ];
+      for (const [path, contentType] of expected) {
+        const response = await request(port, { path });
+        assert.equal(response.status, 200, path);
+        assert.match(response.headers["content-type"], contentType, path);
+        assert.equal(response.headers["cache-control"], "no-store");
+        assert.equal(response.headers["x-content-type-options"], "nosniff");
+        assert.equal(response.headers["access-control-allow-origin"], undefined);
+      }
+
+      const rejected = [
+        "/document-parser/",
+        "/document-parser/pdf.js.map",
+        "/document-parser/jszip.min.js.map",
+        "/document-parser/cmaps/.hidden.bcmap",
+        "/document-parser/cmaps/nested/UniGB.bcmap",
+        "/document-parser/cmaps/UniGB.txt",
+        "/document-parser/standard_fonts/FoxitSans.woff",
+        "/document-parser/wasm/openjpeg.wasm",
+        "/document-parser/icc/display.icc",
+        "/document-parser/secret.txt",
+        "/document-parser/../合同评审流程指引.html",
+      ];
+      for (const path of rejected) {
+        const response = await request(port, { path });
+        assert.equal(response.status, 404, path);
+        assert.equal(response.json?.error?.code, "NOT_FOUND", path);
+      }
+
+      const missing = await request(port, {
+        path: "/document-parser/cmaps/Missing.bcmap",
+      });
+      assert.equal(missing.status, 404);
+      assert.equal(missing.json?.error?.code, "NOT_FOUND");
+
+      const wrongMethod = await request(port, {
+        method: "POST",
+        path: "/document-parser/pdf.mjs",
+      });
+      assert.equal(wrongMethod.status, 405);
+      assert.equal(wrongMethod.json?.error?.code, "METHOD_NOT_ALLOWED");
+
+      await request(port, {
+        path: "/document-parser/cmaps/UniGB-UCS2-H.bcmap?secret=TOPSECRET",
+      });
+      const joined = logs.join("\n");
+      assert.doesNotMatch(joined, /TOPSECRET/);
+      assert.match(joined, /GET document_asset 200/);
+      assert.match(joined, /GET parser_module 200/);
+    });
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
 });

@@ -153,6 +153,20 @@ main{position:relative;z-index:1}
   margin-top:8px;font-size:12px;color:var(--pine);background:var(--pine-soft);
   padding:6px 10px;border:1px solid #CFDDD2;max-width:100%;word-break:break-all;
 }
+.parse-preview{
+  margin-top:12px;border:1px solid var(--line);background:var(--paper-3);
+  padding:14px;text-align:left;cursor:auto;
+}
+.parse-preview[hidden]{display:none}
+.parse-preview .parse-meta{font-size:11px;color:var(--muted);line-height:1.7;margin:0 0 8px;word-break:break-all}
+.parse-preview .parse-warning{font-size:11px;color:#6D4718;background:var(--amber-soft);border-left:2px solid var(--amber);padding:8px 10px;line-height:1.7;white-space:pre-wrap;margin:0 0 10px}
+.parse-preview pre{
+  margin:0;max-height:260px;overflow:auto;white-space:pre-wrap;word-break:break-word;
+  background:var(--paper-2);border:1px solid var(--line-soft);padding:12px;
+  font-family:var(--mono);font-size:11.5px;line-height:1.75;color:var(--ink-2);
+}
+.parse-confirm{display:flex;align-items:flex-start;gap:8px;margin:10px 0 0;font-size:11.5px;line-height:1.65;color:var(--ink-2);cursor:pointer}
+.parse-confirm input{accent-color:var(--pine);margin-top:3px;flex:0 0 auto}
 #contract-text{
   width:100%;min-height:186px;resize:vertical;border:1px solid var(--line);
   background:var(--paper-3);padding:14px 16px;font-size:13.5px;line-height:1.8;
@@ -627,7 +641,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
         <p class="lede">按你的立场审查条款，标出原文，给出改法，并整理成一份可以发给同事的审查意见。不是法律问答，是一次可复核的初审。</p>
 
         <div class="intake-sheet">
-          <div class="sheet-head"><strong>提交合同</strong><span>演示：PDF / Word / TXT · 真实：粘贴文本 / UTF-8 TXT</span></div>
+          <div class="sheet-head"><strong>提交合同</strong><span>演示：PDF / Word / TXT · 真实：PDF / DOCX / UTF-8 TXT / 粘贴</span></div>
           <div class="input-tabs" role="tablist" aria-label="输入方式">
             <button class="active" data-input="file" role="tab" aria-selected="true">上传文件</button>
             <button data-input="text" role="tab" aria-selected="false">粘贴文本</button>
@@ -637,8 +651,15 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
             <div id="dropzone" class="dropzone" tabindex="0" role="button" aria-label="上传合同文件">
               <span class="drop-mark" aria-hidden="true">↓</span>
               <strong>拖拽合同到这里，或点击选择文件</strong>
-              <span class="muted">演示模式支持 PDF、Word、TXT；本地真实模式仅支持 UTF-8 TXT，PDF/Word 请先转为文本。</span>
+              <span class="muted">演示模式：PDF / Word / TXT，使用示例文本模拟。本地真实模式：带文字层的 PDF、DOCX 或 UTF-8 TXT，在本机解析后先核对预览。</span>
+              <span class="muted">单文件最多 10 MiB；PDF 最多 300 页；DOCX 解压后最多 50 MiB、正文 XML 最多 2 MiB；正文最多 20,000 字。旧版 .doc 请先另存为 .docx。</span>
               <span id="file-status" class="file-status" hidden></span>
+            </div>
+            <div id="parse-preview" class="parse-preview" hidden aria-live="polite">
+              <p id="parse-preview-meta" class="parse-meta"></p>
+              <p id="parse-preview-warning" class="parse-warning"></p>
+              <pre id="parse-preview-text" tabindex="0" aria-label="本机解析出的合同全文预览"></pre>
+              <label class="parse-confirm"><input type="checkbox" id="parse-confirm"> <span>我已核对以上全文，并知悉双栏、表格、页眉页脚或图片文字可能无法按原件版式呈现；确认使用本次解析结果继续。</span></label>
             </div>
             <input type="file" id="file-input" accept=".pdf,.doc,.docx,.txt" hidden>
           </div>
@@ -686,7 +707,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
             <button id="btn-fast" class="linkish">快速查看示例结果</button>
           </div>
           <div id="form-error" class="form-error" hidden></div>
-          <p class="privacy">演示模式不发起网络请求。本地真实模式会在发送前再次确认，并把本次合同文本发送至 DeepSeek 接口；服务端不落盘、不记录正文。请勿提交未脱敏的敏感合同。AI 初审不构成法律意见，不能替代执业律师的审查。</p>
+          <p class="privacy">演示模式不发起网络请求。本地真实模式下，上传的 PDF/DOCX 只在你的浏览器与同源本机 Worker 中解析，原始文件不会上传；你核对解析预览并确认后，只有提取出的合同文本会在再次确认后发送至 DeepSeek 接口。服务端不落盘、不记录正文。请勿提交未脱敏的敏感合同。AI 初审不构成法律意见，不能替代执业律师的审查。</p>
         </div>
       </div>
 
@@ -856,7 +877,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
       <label><input type="radio" name="api-mode" value="local"> 本地真实模式</label>
     </div>
     <div class="local-guide">
-      <p>启动服务后，从 <span class="serif">http://127.0.0.1:8765</span> 打开本页。真实模式仅接受同源页面请求，只支持粘贴文本与 UTF-8 TXT；PDF/Word 请先转为文本。</p>
+      <p>启动服务后，从 <span class="serif">http://127.0.0.1:8765</span> 打开本页。真实模式仅接受同源页面请求，支持粘贴文本、UTF-8 TXT、带文字层的 PDF 与有文字正文的 DOCX；旧版 .doc 请先另存为 .docx。原始 PDF/DOCX 只在本机解析，不上传。</p>
       <p>服务启动命令见 <span class="serif">运行文件/tools/P0-3-local-run.md</span>。发送前会再次确认，不会自动上传。</p>
       <div id="local-status" class="modal-note">尚未检查本地服务。</div>
       <button id="btn-check-local" class="ghost small" type="button">检查本地服务</button>
@@ -912,7 +933,7 @@ select{appearance:none;background-image:linear-gradient(45deg,transparent 50%,va
       </div>
       <div class="full">
         <h4>技术说明</h4>
-        <p>单文件 HTML，演示模式无外部依赖，双击即可打开。本地真实模式需要另启同源 Node 服务，API Key 由服务端环境变量提供；仅支持粘贴文本与 UTF-8 TXT，不做 PDF/Word 解析，也不查询真实企业信息。</p>
+        <p>单文件 HTML，演示模式无外部依赖，双击即可打开。本地真实模式需要另启同源 Node 服务，API Key 由服务端环境变量提供；带文字层的 PDF 与有文字正文的 DOCX 由本机同源 Worker 解析，原始文件不上传，也不查询真实企业信息。扫描件、图片内文字和旧版 .doc 暂不支持。</p>
       </div>
     </div>
     <div class="about-foot">作品版本 v1.0 · 2026-11 · 数据均为虚构 · 不构成法律意见</div>
@@ -2390,6 +2411,8 @@ const state = {
   screen: "intake",
   inputType: "file",
   file: null,
+  fileSeq: 0,
+  fileParseController: null,
   api: { mode: "demo" },
   result: null,
   history: [],
@@ -2860,6 +2883,10 @@ function closeModals() {
 /* ---------------- input ---------------- */
 
 function setInputType(type) {
+  if (type !== state.inputType) {
+    invalidateSelectedFile();
+    clearStep0State();
+  }
   state.inputType = type;
   $$(".input-tabs button").forEach(b => {
     const active = b.dataset.input === type;
@@ -2914,7 +2941,8 @@ function getTextForReview() {
   if (state.inputType === "text") return $("#contract-text").value;
   if (state.file) {
     if (typeof state.file.text === "string" && state.file.text !== "") return state.file.text;
-    if (state.file.simulated) return SAMPLE.text;
+    // 演示占位文本只在演示模式生效；切到真实模式时必须重新读取文件。
+    if (state.file.simulated && !isLocalMode()) return SAMPLE.text;
   }
   return "";
 }
@@ -2931,39 +2959,238 @@ function isLocalPage() {
   }
 }
 
+function clearParsePreview() {
+  const box = $("#parse-preview");
+  if (box) box.hidden = true;
+  const text = $("#parse-preview-text");
+  if (text) text.textContent = "";
+  const meta = $("#parse-preview-meta");
+  if (meta) meta.textContent = "";
+  const warning = $("#parse-preview-warning");
+  if (warning) warning.textContent = "";
+  const confirm = $("#parse-confirm");
+  if (confirm) confirm.checked = false;
+}
+
+function invalidateSelectedFile() {
+  state.fileSeq += 1;
+  if (state.fileParseController) {
+    try { state.fileParseController.abort(); } catch (e) {}
+    state.fileParseController = null;
+  }
+  state.file = null;
+  clearParsePreview();
+  const status = $("#file-status");
+  if (status) {
+    status.hidden = true;
+    status.textContent = "";
+  }
+  const input = $("#file-input");
+  if (input) input.value = "";
+}
+
+function showParsePreview(record, result) {
+  const box = $("#parse-preview");
+  if (!box) return;
+  const meta = $("#parse-preview-meta");
+  const warning = $("#parse-preview-warning");
+  const text = $("#parse-preview-text");
+  const confirm = $("#parse-confirm");
+  const formatLabel = result.format === "pdf" ? "PDF" : "DOCX";
+  const pageLabel = result.format === "pdf" && Number.isInteger(result.pageCount)
+    ? ` · ${result.pageCount} 页`
+    : "";
+  const charCount = Number.isInteger(result.charCount) ? result.charCount : result.text.length;
+  if (meta) {
+    meta.textContent = `${record.name} · ${formatLabel}${pageLabel} · 已提取 ${charCount.toLocaleString("zh-CN")} / 20,000 字。请滚动核对全文后再确认。`;
+  }
+  const warningList = Array.isArray(result.warnings) ? result.warnings : [];
+  if (warning) {
+    warning.textContent = warningList.join("\n");
+    warning.hidden = warningList.length === 0;
+  }
+  if (text) text.textContent = result.text;
+  if (confirm) confirm.checked = false;
+  box.hidden = false;
+}
+
+let documentParserPromise = null;
+function loadDocumentParser() {
+  if (!documentParserPromise) {
+    documentParserPromise = import("./contract-document-parser.mjs").catch(() => {
+      documentParserPromise = null;
+      const error = new Error("文档解析模块未加载。请确认本机服务已提供 contract-document-parser.mjs、隔离 Worker 及 document-parser 资源；本工具不会从 CDN 下载。");
+      error.code = "PARSER_MODULE_MISSING";
+      throw error;
+    });
+  }
+  return documentParserPromise;
+}
+
+function documentParseErrorMessage(error) {
+  if (error?.code === "PARSE_ABORTED") return "已取消本次解析。";
+  if (error?.code === "PARSE_TIMEOUT") {
+    return error.message || "文档解析超时，已终止并清理本次解析。请拆分文件或对扫描页 OCR 后重试。";
+  }
+  if (error?.code && typeof error.message === "string" && error.message.trim()) {
+    return error.message;
+  }
+  return "文档解析失败，未填入任何文本，也不会回退到示例。请检查文件是否损坏、是否带文字层，或改用粘贴文本。";
+}
+
+async function parseLocalDocument(record, token) {
+  const controller = new AbortController();
+  state.fileParseController = controller;
+  const status = $("#file-status");
+  if (status) {
+    status.hidden = false;
+    status.textContent = `${record.name} · ${(record.size / 1024).toFixed(1)} KB · 正在本机解析，不会上传原始文件…`;
+  }
+  try {
+    const parser = await loadDocumentParser();
+    if (state.file !== record || state.fileSeq !== token || !isLocalMode()) return;
+    const result = await parser.parseContractDocument(record.raw, {
+      signal: controller.signal,
+      timeoutMs: 45000
+    });
+    if (state.file !== record || state.fileSeq !== token || !isLocalMode()) return;
+    record.text = result.text;
+    record.parseState = "ready";
+    record.confirmed = false;
+    record.parseMeta = result;
+    if (status) {
+      status.textContent = `${record.name} · ${(record.size / 1024).toFixed(1)} KB · 本机解析完成，待你核对确认`;
+    }
+    showParsePreview(record, result);
+  } catch (error) {
+    if (state.file !== record || state.fileSeq !== token || controller.signal.aborted) return;
+    state.file = null;
+    clearParsePreview();
+    if (status) {
+      status.hidden = false;
+      status.textContent = `${record.name} · 解析失败，未填入任何文本`;
+    }
+    showFormError(documentParseErrorMessage(error));
+  } finally {
+    if (state.fileParseController === controller) state.fileParseController = null;
+  }
+}
+
 function handleFile(file) {
   if (!file) return;
+  invalidateSelectedFile();
+  clearFormError();
+  clearStep0State();
   const ext = (file.name.split(".").pop() || "").toLowerCase();
   if (!["pdf", "doc", "docx", "txt"].includes(ext)) {
-    showFormError("暂不支持该格式，请上传 PDF、Word 或 TXT。");
+    showFormError("暂不支持该格式，请上传带文字层的 PDF、DOCX 或 UTF-8 TXT；旧版 .doc 请先另存为 .docx。");
     return;
   }
-  if (isLocalMode() && ext !== "txt") {
-    state.file = null;
-    const status = $("#file-status");
-    if (status) status.hidden = true;
-    showFormError("本地真实模式仅支持 UTF-8 TXT 或粘贴文本；PDF/Word 请先转为文本后再提交。");
+  if (file.size === 0) {
+    showFormError("文件为空，未读取到任何内容；请重新导出或选择其他文件。");
     return;
   }
   if (file.size > 10 * 1024 * 1024) {
-    showFormError("文件超过 10MB，请压缩或拆分后再上传。");
+    showFormError("文件超过 10 MiB，请压缩、拆分后再上传。本工具不会截断文件。");
     return;
   }
-  clearFormError();
-  const simulated = ext !== "txt";
-  state.file = { name: file.name, size: file.size, type: ext, raw: file, text: "", simulated };
-  const status = $("#file-status");
-  status.hidden = false;
-  status.textContent = `${file.name} · ${(file.size / 1024).toFixed(1)} KB${simulated ? " · 演示模式将使用示例文本模拟解析" : ""}`;
-  if (!simulated) {
-    const reader = new FileReader();
-    reader.onload = () => {
-      state.file.text = String(reader.result || "");
-      $("#file-status").textContent = `${file.name} · ${(file.size / 1024).toFixed(1)} KB · 已读取`;
+  if (ext === "doc") {
+    if (isLocalMode()) {
+      showFormError("暂不支持旧版 Word .doc 二进制格式。请在 Word 中另存为 .docx 后再上传，或直接粘贴文字。");
+      return;
+    }
+  } else if (ext === "pdf" && isLocalMode()) {
+    const record = {
+      name: file.name, size: file.size, type: ext, raw: file, text: "",
+      parseState: "parsing", confirmed: false, simulated: false
     };
-    reader.onerror = () => showFormError("文件读取失败，请换一个文件或直接粘贴文本。");
-    reader.readAsText(file, "utf-8");
+    state.file = record;
+    const token = state.fileSeq;
+    parseLocalDocument(record, token);
+    return;
+  } else if (ext === "docx" && isLocalMode()) {
+    const record = {
+      name: file.name, size: file.size, type: ext, raw: file, text: "",
+      parseState: "parsing", confirmed: false, simulated: false
+    };
+    state.file = record;
+    const token = state.fileSeq;
+    parseLocalDocument(record, token);
+    return;
   }
+
+  if (ext !== "txt") {
+    const simulated = !isLocalMode();
+    state.file = {
+      name: file.name, size: file.size, type: ext, raw: file, text: "",
+      parseState: "simulated", confirmed: true, simulated
+    };
+    const status = $("#file-status");
+    if (status) {
+      status.hidden = false;
+      status.textContent = `${file.name} · ${(file.size / 1024).toFixed(1)} KB · 演示模式将使用示例文本模拟解析（不会读取原始文件）`;
+    }
+    return;
+  }
+
+  const record = {
+    name: file.name, size: file.size, type: "txt", raw: file, text: "",
+    parseState: "reading", confirmed: true, simulated: false
+  };
+  state.file = record;
+  const token = state.fileSeq;
+  const status = $("#file-status");
+  if (status) {
+    status.hidden = false;
+    status.textContent = `${file.name} · ${(file.size / 1024).toFixed(1)} KB · 正在读取 UTF-8 文本…`;
+  }
+  const reader = new FileReader();
+  reader.onload = () => {
+    if (state.file !== record || state.fileSeq !== token) return;
+    const text = String(reader.result || "");
+    if (!text.trim()) {
+      state.file = null;
+      if (status) {
+        status.hidden = false;
+        status.textContent = `${file.name} · 未读取到文字`;
+      }
+      showFormError("TXT 未读取到任何文字。请确认文件为 UTF-8 文本，或直接粘贴内容。");
+      return;
+    }
+    if (text.includes("\uFFFD")) {
+      state.file = null;
+      if (status) {
+        status.hidden = false;
+        status.textContent = `${file.name} · 不是有效的 UTF-8 文本`;
+      }
+      showFormError("TXT 不是有效的 UTF-8 文本（出现替换字符）。请另存为 UTF-8 后重试，或直接粘贴文字。");
+      return;
+    }
+    if (text.length > MAX_CONTRACT_CHARS) {
+      state.file = null;
+      if (status) {
+        status.hidden = false;
+        status.textContent = `${file.name} · 超过正文长度上限`;
+      }
+      showFormError(`合同文本超过 ${MAX_CONTRACT_CHARS.toLocaleString("zh-CN")} 字，请拆分后再提交；本工具不会截断正文。`);
+      return;
+    }
+    record.text = text;
+    record.parseState = "ready";
+    if (status) {
+      status.textContent = `${file.name} · ${(file.size / 1024).toFixed(1)} KB · 已按 UTF-8 读取 ${text.length.toLocaleString("zh-CN")} 字`;
+    }
+  };
+  reader.onerror = () => {
+    if (state.file !== record || state.fileSeq !== token) return;
+    state.file = null;
+    if (status) {
+      status.hidden = false;
+      status.textContent = `${file.name} · 读取失败`;
+    }
+    showFormError("文件读取失败，请换一个文件或直接粘贴文本。");
+  };
+  reader.readAsText(file, "utf-8");
 }
 
 function fillSample() {
@@ -3300,25 +3527,50 @@ function abortActiveReview() {
 function validateReviewForm() {
   const focus = getFocus();
   if (!focus.length) return { ok: false, message: "至少保留一项重点审查。" };
+  if (state.inputType === "file") {
+    if (!state.file) {
+      return { ok: false, message: "请先选择一个合同文件，或切换到“粘贴文本”。" };
+    }
+    if (state.file.type === "doc" && isLocalMode()) {
+      return { ok: false, message: "旧版 .doc 暂不支持；请在 Word 中另存为 .docx 后上传，或直接粘贴文字。" };
+    }
+    if (state.file.parseState === "parsing" || state.file.parseState === "reading") {
+      return { ok: false, message: "文件仍在本机解析或读取中，请等待预览完成后再继续。" };
+    }
+    if (isLocalMode() && state.file.simulated) {
+      return { ok: false, message: "演示占位文本不能作为真实模式的 PDF/DOCX 提交。请重新选择文件后进行本机解析。" };
+    }
+    if (
+      isLocalMode() &&
+      (state.file.type === "pdf" || state.file.type === "docx")
+    ) {
+      if (state.file.parseState !== "ready" || !state.file.text) {
+        return { ok: false, message: "该文件尚未完成本机解析。请重新选择文件并等待全文预览。" };
+      }
+      if (state.file.confirmed !== true) {
+        return { ok: false, message: "请先核对本机解析出的全文预览，并勾选“我已核对以上全文”后再继续。" };
+      }
+    }
+    if (isLocalMode() && !["pdf", "docx", "txt"].includes(state.file.type)) {
+      return { ok: false, message: "本地真实模式只支持带文字层的 PDF、DOCX 与 UTF-8 TXT；旧版 .doc 请先另存为 .docx。" };
+    }
+  }
   const rawText = getTextForReview();
   if (!rawText.trim()) {
     return {
       ok: false,
-      message: state.inputType === "file" ? "请先上传合同文件，或切换到“粘贴文本”。" : "请粘贴合同内容后再开始审查。",
+      message: state.inputType === "file" ? "文件尚未产生可读文本，请重新选择或改用粘贴文本。" : "请粘贴合同内容后再开始审查。",
     };
   }
   if (state.inputType === "text" && rawText.trim().length < 50) {
     return { ok: false, message: "内容太短，至少需要 50 字才能进行审查。" };
   }
   if (rawText.length > MAX_CONTRACT_CHARS) {
-    return { ok: false, message: `合同文本超过 ${MAX_CONTRACT_CHARS.toLocaleString("zh-CN")} 字，请拆分后再提交。` };
+    return { ok: false, message: `合同文本超过 ${MAX_CONTRACT_CHARS.toLocaleString("zh-CN")} 字，请拆分后再提交；本工具不会截断正文。` };
   }
   if (isLocalMode()) {
     if (!isLocalPage()) {
       return { ok: false, message: "本地真实模式只能从本地服务页面发起：请先启动服务并访问 http://127.0.0.1:8765。" };
-    }
-    if (state.inputType === "file" && state.file?.type !== "txt") {
-      return { ok: false, message: "本地真实模式仅支持 UTF-8 TXT 或粘贴文本；PDF/Word 请先转为文本。" };
     }
   }
   return { ok: true, rawText, config: getConfig() };
@@ -4194,6 +4446,7 @@ function bindEvents() {
   });
 
   $(".brand").addEventListener("click", () => {
+    invalidateSelectedFile();
     clearStep0State();
     showScreen("intake");
   });
@@ -4208,6 +4461,17 @@ function bindEvents() {
   drop.addEventListener("dragleave", () => drop.classList.remove("dragover"));
   drop.addEventListener("drop", e => { e.preventDefault(); drop.classList.remove("dragover"); handleFile(e.dataTransfer.files[0]); });
   input.addEventListener("change", () => { handleFile(input.files[0]); input.value = ""; });
+  const parseConfirm = $("#parse-confirm");
+  if (parseConfirm) {
+    parseConfirm.addEventListener("change", () => {
+      if (!state.file || state.file.parseState !== "ready") {
+        parseConfirm.checked = false;
+        return;
+      }
+      state.file.confirmed = parseConfirm.checked === true;
+      if (parseConfirm.checked) clearFormError();
+    });
+  }
 
   $("#btn-sample").addEventListener("click", fillSample);
   $("#btn-start").addEventListener("click", openStep0);
@@ -4284,6 +4548,7 @@ function bindEvents() {
   ["btn-export", "btn-export-top"].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener("click", exportReport); });
   ["btn-sync", "btn-sync-top"].forEach(id => { const el = document.getElementById(id); if (el) el.addEventListener("click", syncFeishu); });
   $("#btn-restart").addEventListener("click", () => {
+    invalidateSelectedFile();
     if (state.result?.contractText) {
       setInputType("text");
       $("#contract-text").value = state.result.contractText;
@@ -4312,7 +4577,11 @@ function bindEvents() {
       toast("本地真实模式只能从 http://127.0.0.1:8765 的同源页面发起");
       return;
     }
+    state.cancelled = true;
+    state.reviewSeq += 1;
     abortActiveReview();
+    invalidateSelectedFile();
+    clearStep0State();
     state.api = { mode };
     updateModeLabel();
     closeModals();
@@ -4359,6 +4628,9 @@ if (typeof window !== "undefined") {
     validate: validateReviewForm,
     _setInputType: (type) => { state.inputType = type; },
     _setApiMode: (mode) => { state.api = { mode }; },
+    _setFile: (file) => { state.file = file; },
+    _getFile: () => state.file,
+    _invalidateFile: () => invalidateSelectedFile(),
   };
 }
 })();

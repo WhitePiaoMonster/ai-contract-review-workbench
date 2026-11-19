@@ -8,15 +8,18 @@
  * - GET /合同评审流程指引.html             评审指引页
  * - GET /contract-review-policy-core.js    共享纯规则模块
  * - GET /data/合同评审制度库.js            制度库（运行包存在时）
+ * - GET /contract-document-parser.mjs      本机文档解析入口（按需）
+ * - GET /contract-document-parser.worker.mjs 隔离解析 Worker（按需）
+ * - GET /document-parser/<固定资源>        PDF.js / JSZip 及 CJK、字体资源（存在时）
  * - GET /healthz                           服务状态与上游是否已配置
  * - POST /api/review                       合同初审（同源、JSON、严格字段校验）
  *
- * 静态资源按精确 URL 白名单读取，无目录列表、无任意文件读取；无 CORS、无依赖。
- * API Key 只在服务端环境变量。
+ * 静态资源按精确 URL 或固定类别白名单读取，无目录列表、无任意文件读取；
+ * 无 CORS、无依赖。原始 PDF/DOCX 不经过本服务上传。API Key 只在服务端环境变量。
  */
 import http from "node:http";
 import { readFile } from "node:fs/promises";
-import { resolve } from "node:path";
+import { isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 import {
@@ -44,9 +47,19 @@ const POLICY_CORE_PATH = fileURLToPath(
 const POLICY_DB_PATH = fileURLToPath(
   new URL("../data/合同评审制度库.js", import.meta.url),
 );
+const PARSER_MODULE_PATH = fileURLToPath(
+  new URL("../demo/contract-document-parser.mjs", import.meta.url),
+);
+const PARSER_WORKER_PATH = fileURLToPath(
+  new URL("../demo/contract-document-parser.worker.mjs", import.meta.url),
+);
+const DOCUMENT_PARSER_ROOT = resolve(
+  fileURLToPath(new URL("../demo/document-parser/", import.meta.url)),
+);
 const ALLOWED_INPUT_KEYS = new Set(["contract_text", "stance", "focus"]);
-// 精确静态资源白名单：只按固定 URL 提供页面、共享规则和制度库。
-// 不提供目录、源码目录、SQLite/JSON/PDF、环境文件或任意路径读取。
+// 静态资源按精确 URL 或固定类别白名单提供。解析资源只允许下面固定
+// 文件与 CMap、标准字体三类明确扩展名；不提供目录、源码目录、
+// SQLite/JSON、.map、wasm/icc、环境文件或任意路径读取。
 const STATIC_ROUTES = Object.freeze({
   "/": {
     pathKey: "htmlPath",
@@ -73,16 +86,58 @@ const STATIC_ROUTES = Object.freeze({
     contentType: "text/javascript; charset=utf-8",
     label: "policy_db",
   },
+  "/contract-document-parser.mjs": {
+    pathKey: "parserModulePath",
+    contentType: "text/javascript; charset=utf-8",
+    label: "parser_module",
+  },
+  "/contract-document-parser.worker.mjs": {
+    pathKey: "parserWorkerPath",
+    contentType: "text/javascript; charset=utf-8",
+    label: "parser_worker",
+  },
 });
-const ROUTE_LABELS = Object.freeze({
-  "/": "page",
-  "/合同审查工作台.html": "page",
-  "/合同评审流程指引.html": "guide",
-  "/contract-review-policy-core.js": "policy_core",
-  "/data/合同评审制度库.js": "policy_db",
-  "/healthz": "healthz",
-  "/api/review": "review",
+const DOCUMENT_FILE_ROUTES = Object.freeze({
+  "/document-parser/pdf.mjs": {
+    relativeName: "pdf.mjs",
+    contentType: "text/javascript; charset=utf-8",
+    label: "document_asset",
+  },
+  "/document-parser/pdf.worker.mjs": {
+    relativeName: "pdf.worker.mjs",
+    contentType: "text/javascript; charset=utf-8",
+    label: "document_asset",
+  },
+  "/document-parser/jszip.min.js": {
+    relativeName: "jszip.min.js",
+    contentType: "text/javascript; charset=utf-8",
+    label: "document_asset",
+  },
 });
+const DOCUMENT_ASSET_CATEGORIES = Object.freeze([
+  {
+    prefix: "/document-parser/cmaps/",
+    relativeDir: "cmaps",
+    suffix: ".bcmap",
+    contentType: "application/octet-stream",
+    label: "document_asset",
+  },
+  {
+    prefix: "/document-parser/standard_fonts/",
+    relativeDir: "standard_fonts",
+    suffix: ".pfb",
+    contentType: "application/octet-stream",
+    label: "document_asset",
+  },
+  {
+    prefix: "/document-parser/standard_fonts/",
+    relativeDir: "standard_fonts",
+    suffix: ".ttf",
+    contentType: "font/ttf",
+    label: "document_asset",
+  },
+]);
+const SAFE_DOCUMENT_ASSET_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
 const KNOWN_METHODS = new Set([
   "GET",
   "HEAD",
@@ -139,16 +194,14 @@ function getListeningPort(server) {
   return address.port;
 }
 
-function logStatus(logger, method, pathname, status, code) {
+function logStatus(logger, method, route, status, code) {
   if (!logger || typeof logger.log !== "function") return;
   try {
     // 只记录固定路由标签，不写入用户可控的 pathname / query。
-    const route = Object.hasOwn(ROUTE_LABELS, pathname)
-      ? ROUTE_LABELS[pathname]
-      : "not_found";
+    const safeRoute = typeof route === "string" && route ? route : "not_found";
     const safeMethod = KNOWN_METHODS.has(method) ? method : "OTHER";
     logger.log(
-      `[local-contract-review] ${safeMethod} ${route} ${status}${code ? ` ${code}` : ""}`,
+      `[local-contract-review] ${safeMethod} ${safeRoute} ${status}${code ? ` ${code}` : ""}`,
     );
   } catch {
     // 日志失败不影响响应。
@@ -174,6 +227,52 @@ function decodeStaticPathname(rawUrl) {
     return null;
   }
   return decoded;
+}
+
+function isPathInside(root, target) {
+  const relativePath = relative(root, target);
+  return (
+    relativePath !== "" &&
+    !relativePath.startsWith("..") &&
+    !isAbsolute(relativePath)
+  );
+}
+
+function resolveDocumentAssetRoute(pathname, context) {
+  const exact = Object.hasOwn(DOCUMENT_FILE_ROUTES, pathname)
+    ? DOCUMENT_FILE_ROUTES[pathname]
+    : null;
+  if (exact) {
+    const filePath = resolve(
+      context.paths.documentParserRoot,
+      exact.relativeName,
+    );
+    if (!isPathInside(context.paths.documentParserRoot, filePath)) return null;
+    return { ...exact, filePath };
+  }
+
+  for (const category of DOCUMENT_ASSET_CATEGORIES) {
+    if (!pathname.startsWith(category.prefix)) continue;
+    const fileName = pathname.slice(category.prefix.length);
+    if (
+      !fileName ||
+      fileName.includes("/") ||
+      fileName.includes("\\") ||
+      !fileName.endsWith(category.suffix) ||
+      !SAFE_DOCUMENT_ASSET_NAME.test(fileName) ||
+      fileName.toLowerCase().endsWith(".map")
+    ) {
+      continue;
+    }
+    const filePath = resolve(
+      context.paths.documentParserRoot,
+      category.relativeDir,
+      fileName,
+    );
+    if (!isPathInside(context.paths.documentParserRoot, filePath)) return null;
+    return { ...category, filePath };
+  }
+  return null;
 }
 
 async function serveStaticFile(res, filePath, contentType) {
@@ -373,6 +472,7 @@ async function handleRequest(req, res, context) {
 
   let status = 500;
   let code = "";
+  let routeLabel = "not_found";
   try {
     const port = getListeningPort(context.server);
     const expectedHost = port === null ? "" : `${HOST}:${port}`;
@@ -387,6 +487,7 @@ async function handleRequest(req, res, context) {
       ? STATIC_ROUTES[decodedPathname]
       : null;
     if (staticRoute) {
+      routeLabel = staticRoute.label;
       if (method !== "GET") {
         throw new HttpError(405, "METHOD_NOT_ALLOWED");
       }
@@ -399,7 +500,26 @@ async function handleRequest(req, res, context) {
       return;
     }
 
+    const documentAssetRoute = resolveDocumentAssetRoute(
+      decodedPathname,
+      context,
+    );
+    if (documentAssetRoute) {
+      routeLabel = documentAssetRoute.label;
+      if (method !== "GET") {
+        throw new HttpError(405, "METHOD_NOT_ALLOWED");
+      }
+      await serveStaticFile(
+        res,
+        documentAssetRoute.filePath,
+        documentAssetRoute.contentType,
+      );
+      status = 200;
+      return;
+    }
+
     if (pathname === "/healthz" && method === "GET") {
+      routeLabel = "healthz";
       sendJson(res, 200, {
         status: "ok",
         upstream_configured: context.provider.configured === true,
@@ -409,6 +529,7 @@ async function handleRequest(req, res, context) {
     }
 
     if (pathname === "/api/review") {
+      routeLabel = "review";
       if (method !== "POST") {
         throw new HttpError(405, "METHOD_NOT_ALLOWED");
       }
@@ -418,6 +539,7 @@ async function handleRequest(req, res, context) {
     }
 
     if (pathname === "/healthz") {
+      routeLabel = "healthz";
       throw new HttpError(405, "METHOD_NOT_ALLOWED");
     }
     throw new HttpError(404, "NOT_FOUND");
@@ -438,13 +560,7 @@ async function handleRequest(req, res, context) {
       sendError(res, 500, "INTERNAL_ERROR");
     }
   } finally {
-    logStatus(
-      context.logger,
-      method,
-      decodedPathname === null ? pathname : decodedPathname,
-      status,
-      code,
-    );
+    logStatus(context.logger, method, routeLabel, status, code);
   }
 }
 
@@ -474,13 +590,34 @@ export function createLocalReviewServer(options = {}) {
     typeof options.dataPath === "string" && options.dataPath.trim()
       ? resolve(options.dataPath)
       : POLICY_DB_PATH;
+  const parserModulePath =
+    typeof options.parserModulePath === "string" && options.parserModulePath.trim()
+      ? resolve(options.parserModulePath)
+      : PARSER_MODULE_PATH;
+  const parserWorkerPath =
+    typeof options.parserWorkerPath === "string" && options.parserWorkerPath.trim()
+      ? resolve(options.parserWorkerPath)
+      : PARSER_WORKER_PATH;
+  const documentParserRoot =
+    typeof options.documentParserRoot === "string" &&
+    options.documentParserRoot.trim()
+      ? resolve(options.documentParserRoot)
+      : DOCUMENT_PARSER_ROOT;
   const logger =
     options.logger && typeof options.logger.log === "function"
       ? options.logger
       : console;
   const context = {
     provider,
-    paths: { htmlPath, guidePath, corePath, dataPath },
+    paths: {
+      htmlPath,
+      guidePath,
+      corePath,
+      dataPath,
+      parserModulePath,
+      parserWorkerPath,
+      documentParserRoot,
+    },
     logger,
     server: null,
   };
