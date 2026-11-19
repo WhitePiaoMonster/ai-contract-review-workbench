@@ -488,7 +488,7 @@ function buildMarkdown(g) {
   const lines = [];
   lines.push("# 合同评审流程指引");
   lines.push("");
-  lines.push(`- 合同类别：${g.c.category}`);
+  lines.push(`- 合同类别：${g.category.category}`);
   lines.push(`- 牵头部门：${g.lead}`);
   lines.push(`- 评审结论：必须评审；${g.methodLabel}`);
   lines.push(`- 上报审批：${g.reportLabel}`);
@@ -579,7 +579,7 @@ function bindResultActions(g) {
     const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
     const a = document.createElement("a");
     a.href = URL.createObjectURL(blob);
-    a.download = `合同评审指引_${g.c.category}_${new Date().toISOString().slice(0,10)}.md`;
+    a.download = `合同评审指引_${g.category.category}_${new Date().toISOString().slice(0,10)}.md`;
     document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     toast("指引已下载");
