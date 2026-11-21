@@ -1,10 +1,14 @@
 import assert from "node:assert/strict";
 import http from "node:http";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { test } from "node:test";
 
 import {
   createLocalReviewServer,
   HOST,
+  MAX_DOC_BYTES,
 } from "../../运行文件/tools/local_contract_review_server.mjs";
 import {
   buildMessages,
@@ -154,11 +158,12 @@ function postReview(port, origin, payload, extraHeaders = {}) {
   });
 }
 
-async function withServer(provider, fn) {
+async function withServer(provider, fn, options = {}) {
   const logs = [];
   const server = createLocalReviewServer({
     provider,
     logger: { log: (line) => logs.push(line) },
+    ...options,
   });
   await new Promise((resolve, reject) => {
     const onError = (error) => reject(error);
@@ -569,6 +574,134 @@ test("引用未命中时标记待核验，未知不会变成低风险", async ()
     assert.equal(response.json.meta.partial, true);
     assert.match(response.json.markdown, /不构成法律意见/);
   });
+});
+
+test("POST /api/document/doc-text 只接受同源 octet-stream，限 10 MiB，成功不触发上游", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "contract-review-doc-worker-"));
+  const workerPath = join(dir, "fake-word-worker.cjs");
+  await writeFile(
+    workerPath,
+    [
+      'const { parentPort } = require("node:worker_threads");',
+      'parentPort.on("message", (data) => {',
+      '  parentPort.postMessage({ id: data.id, ok: true, text: "旧版正文 SECRET-DOC-TEXT", warnings: [process.env.DEEPSEEK_API_KEY ? "ENV_LEAK" : "ENV_CLEAN"] });',
+      "});",
+    ].join("\n"),
+    "utf8",
+  );
+  const previousKey = process.env.DEEPSEEK_API_KEY;
+  process.env.DEEPSEEK_API_KEY = "TEST-WORKER-SECRET";
+  let reviewCalls = 0;
+  const provider = {
+    configured: true,
+    review: async () => {
+      reviewCalls += 1;
+      throw new Error("旧版 .doc 解析不应调用上游");
+    },
+  };
+  try {
+    await withServer(
+      provider,
+      async ({ port, origin, logs }) => {
+        const body = Buffer.from([
+          0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 1, 2, 3,
+        ]);
+        const ok = await request(port, {
+          method: "POST",
+          path: "/api/document/doc-text",
+          headers: {
+            Origin: origin,
+            "Content-Type": "application/octet-stream",
+          },
+          body,
+        });
+        assert.equal(ok.status, 200);
+        assert.equal(ok.json.text, "旧版正文 SECRET-DOC-TEXT");
+        assert.deepEqual(ok.json.warnings, ["ENV_CLEAN"]);
+        assert.equal(ok.headers["access-control-allow-origin"], undefined);
+        assert.equal(reviewCalls, 0);
+        assert.doesNotMatch(logs.join("\n"), /SECRET-DOC-TEXT|旧版正文|TEST-WORKER-SECRET/);
+
+        const wrongOrigin = await request(port, {
+          method: "POST",
+          path: "/api/document/doc-text",
+          headers: {
+            Origin: "https://evil.example",
+            "Content-Type": "application/octet-stream",
+          },
+          body,
+        });
+        assert.equal(wrongOrigin.status, 403);
+        assert.equal(wrongOrigin.json.error.code, "ORIGIN_DENIED");
+        assert.equal(wrongOrigin.headers["access-control-allow-origin"], undefined);
+
+        const wrongType = await request(port, {
+          method: "POST",
+          path: "/api/document/doc-text",
+          headers: { Origin: origin, "Content-Type": "application/json" },
+          body,
+        });
+        assert.equal(wrongType.status, 415);
+        assert.equal(wrongType.json.error.code, "DOC_UNSUPPORTED_MEDIA_TYPE");
+
+        const wrongMethod = await request(port, {
+          path: "/api/document/doc-text",
+        });
+        assert.equal(wrongMethod.status, 405);
+        assert.equal(wrongMethod.json.error.code, "METHOD_NOT_ALLOWED");
+
+        const declaredTooLarge = await request(port, {
+          method: "POST",
+          path: "/api/document/doc-text",
+          headers: {
+            Origin: origin,
+            "Content-Type": "application/octet-stream",
+            "Content-Length": String(MAX_DOC_BYTES + 1),
+          },
+          body: Buffer.from([1]),
+        });
+        assert.equal(declaredTooLarge.status, 413);
+        assert.equal(declaredTooLarge.json.error.code, "DOC_TOO_LARGE");
+
+        const actualTooLarge = await request(port, {
+          method: "POST",
+          path: "/api/document/doc-text",
+          headers: {
+            Origin: origin,
+            "Content-Type": "application/octet-stream",
+          },
+          body: Buffer.alloc(MAX_DOC_BYTES + 1, 0x41),
+        });
+        assert.equal(actualTooLarge.status, 413);
+        assert.equal(actualTooLarge.json.error.code, "DOC_TOO_LARGE");
+      },
+      { legacyWordWorkerPath: workerPath },
+    );
+  } finally {
+    if (previousKey === undefined) delete process.env.DEEPSEEK_API_KEY;
+    else process.env.DEEPSEEK_API_KEY = previousKey;
+    await rm(dir, { recursive: true, force: true });
+  }
+});
+
+test("默认 .doc Worker 在依赖缺失前先拒绝 ZIP 改后缀", async () => {
+  await withServer(
+    mockProvider(),
+    async ({ port, origin }) => {
+      const response = await request(port, {
+        method: "POST",
+        path: "/api/document/doc-text",
+        headers: {
+          Origin: origin,
+          "Content-Type": "application/octet-stream",
+        },
+        body: Buffer.from([0x50, 0x4b, 0x03, 0x04, 0x00, 0x00, 0x00, 0x00]),
+      });
+      assert.equal(response.status, 400);
+      assert.equal(response.json.error.code, "LEGACY_WORD_INVALID");
+      assert.match(response.json.error.message, /ZIP|\.docx|旧版/);
+    },
+  );
 });
 
 test("日志只记录固定路由标签，不写用户可控 pathname 或 query", async () => {

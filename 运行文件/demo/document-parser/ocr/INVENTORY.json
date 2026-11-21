@@ -1,0 +1,22 @@
+{
+  "tesseract.js": "7.0.0",
+  "tesseract.js-core": "7.0.0",
+  "tessdata_fast": "4.1.0",
+  "sources": [
+    "https://github.com/naptha/tesseract.js/tree/v7.0.0",
+    "https://www.npmjs.com/package/tesseract.js-core/v/7.0.0",
+    "https://github.com/tesseract-ocr/tessdata_fast/tree/4.1.0"
+  ],
+  "sha256": {
+    "tesseract.mjs": "64871d76c75609fd5413b88a8171e2ef40deedd77d5875ba23df104b2d05eb29",
+    "worker.min.js": "576b7df7e3393e137e51849357c9adb53fe7ac1bb69bfa06cf3d61520f182c6d",
+    "tesseract-core-lstm.wasm.js": "eef5f8b2f8e20e150680b20adaec4a60babafee3adbe8a94583c81fee46e8680",
+    "eng.traineddata.gz": "f22e6d9b2804c62b69c5d2afd9007724469ded1c523f939be743bf829fcf9c6d",
+    "chi_sim.traineddata.gz": "ed85cc1662e3b47492c22a63e9e7e71bdbc67d638a0a783520244b2d7fa7e15a",
+    "LICENSE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
+    "LICENSE-tesseract-js.md": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+    "LICENSE-tesseract-core.txt": "c6596eb7be8581c18be736c846fb9173b69eccf6ef94c5135893ec56bd92ba08",
+    "tesseract.min.js.LICENSE.txt": "cdf963ced7d25a0f98901a547647b4d6e2dbe0197fd78c87a059a87b0e542fe2",
+    "worker.min.js.LICENSE.txt": "45f54171aeaa1d10c0c1a66f374b7bba1f02472b1487fbe892eec04f840002ac"
+  }
+}

@@ -9,6 +9,18 @@
  * - 解析在独立 Worker 中执行；主线程只接收正文 XML 并用标准 DOMParser 提取文字。
  */
 
+import {
+  ContractOcrError,
+  MAX_IMAGE_EDGE,
+  MAX_IMAGE_PIXELS,
+  OCR_LOW_CONFIDENCE,
+  OCR_MAX_PAGES,
+  OCR_TIMEOUT_MS,
+  formatOcrPageList,
+  recognizeOcrPages,
+  validateImageForOcr,
+} from "./contract-document-ocr.mjs";
+
 export const MAX_FILE_BYTES = 10 * 1024 * 1024;
 export const MAX_CONTRACT_UTF16_UNITS = 20000;
 export const MAX_PDF_PAGES = 300;
@@ -16,6 +28,11 @@ export const MAX_DOCX_UNCOMPRESSED_BYTES = 50 * 1024 * 1024;
 export const MAX_DOCX_ENTRIES = 2000;
 export const MAX_DOCX_XML_BYTES = 2 * 1024 * 1024;
 export const PARSE_TIMEOUT_MS = 45000;
+export const DOC_PARSE_TIMEOUT_MS = 15000;
+export const MAX_PDF_RENDER_PIXELS = 8 * 1000 * 1000;
+export const MAX_PDF_RENDER_SCALE = 3;
+export const DOC_TEXT_ENDPOINT = "/api/document/doc-text";
+export { MAX_IMAGE_EDGE, MAX_IMAGE_PIXELS, OCR_MAX_PAGES, OCR_TIMEOUT_MS };
 
 const DOCUMENT_PARSER_DIR = "./document-parser/";
 const PDF_CMAP_DIR = `${DOCUMENT_PARSER_DIR}cmaps/`;
@@ -112,16 +129,17 @@ export function validateLocalDocumentSelection(file) {
     fail("FILE_TOO_LARGE", "文件超过 10 MiB，请压缩、拆分后再上传。本工具不会截断文件。");
   }
   const extension = detectDocumentExtension(name);
-  if (extension === "doc") {
-    fail(
-      "DOC_UNSUPPORTED",
-      "暂不支持旧版 Word .doc 二进制格式。请在 Word 中另存为 .docx 后再上传，或直接粘贴文字。",
-    );
-  }
-  if (extension !== "pdf" && extension !== "docx") {
+  if (
+    extension !== "pdf" &&
+    extension !== "docx" &&
+    extension !== "doc" &&
+    extension !== "png" &&
+    extension !== "jpg" &&
+    extension !== "jpeg"
+  ) {
     fail(
       "FILE_TYPE_UNSUPPORTED",
-      "本机直传只支持带文字层的 PDF 与 .docx；TXT 会按 UTF-8 读取，旧版 .doc 请先另存为 .docx。",
+      "本机解析只支持 PDF、.doc、.docx、PNG 与 JPG/JPEG；TXT 会按 UTF-8 在页面读取。",
     );
   }
   return { extension, name, size };
@@ -1175,6 +1193,129 @@ function classifyPdfError(error, { page = null, passwordSeen = false } = {}) {
   );
 }
 
+function classifyOcrError(error, { page = null, timedOut = false } = {}) {
+  if (timedOut) {
+    return new DocumentParseError(
+      "OCR_TIMEOUT",
+      `本机 OCR 超过 ${Math.round(OCR_TIMEOUT_MS / 1000)} 秒，已终止并整体拒绝本次解析${
+        page ? `（第 ${page} 页）` : ""
+      }。请拆分文件或减少扫描页后重试。`,
+      page ? { pages: [page] } : {},
+    );
+  }
+  if (error instanceof DocumentParseError) return error;
+  if (error instanceof ContractOcrError) {
+    if (error.code === "OCR_ABORTED") return abortError();
+    return new DocumentParseError(error.code, error.message, {
+      pages: error.pages || (page ? [page] : []),
+    });
+  }
+  if (page) {
+    return new DocumentParseError(
+      "OCR_PAGE_FAILED",
+      `第 ${page} 页本机 OCR 失败，本次提交已整体拒绝。请检查该页图片或渲染结果后重试。`,
+      { pages: [page] },
+    );
+  }
+  return new DocumentParseError(
+    "OCR_FAILED",
+    "本机 OCR 失败，本次提交已整体拒绝。请检查图片或扫描页后重试。",
+  );
+}
+
+function abortError() {
+  return new DocumentParseError("PARSE_ABORTED", "已取消本次文档解析。");
+}
+
+/**
+ * 在隔离 Worker 内把一页 PDF 渲染成白底 PNG。scale 同时受 3、8 MP 和
+ * 最长边 6000 限制；画布在产生 PNG 后立即释放。
+ */
+async function renderPdfPageToPng(page, options = {}) {
+  const Offscreen =
+    typeof options.OffscreenCanvas === "function"
+      ? options.OffscreenCanvas
+      : typeof globalThis.OffscreenCanvas === "function"
+        ? globalThis.OffscreenCanvas
+        : null;
+  if (!Offscreen) {
+    fail(
+      "OCR_RENDER_UNAVAILABLE",
+      "当前解析 Worker 不支持 OffscreenCanvas，无法在隔离 Worker 内渲染扫描页；请使用较新的 Edge/Chromium 浏览器。",
+    );
+  }
+  let baseViewport;
+  try {
+    baseViewport = page.getViewport({ scale: 1 });
+  } catch {
+    fail("OCR_PAGE_FAILED", "无法读取 PDF 页面尺寸，扫描页渲染失败。");
+  }
+  const baseWidth = Number(baseViewport?.width);
+  const baseHeight = Number(baseViewport?.height);
+  if (!(baseWidth > 0) || !(baseHeight > 0)) {
+    fail("OCR_PAGE_FAILED", "PDF 页面尺寸无效，扫描页渲染失败。");
+  }
+  const scale = Math.min(
+    MAX_PDF_RENDER_SCALE,
+    Math.sqrt(MAX_PDF_RENDER_PIXELS / (baseWidth * baseHeight)),
+    MAX_IMAGE_EDGE / baseWidth,
+    MAX_IMAGE_EDGE / baseHeight,
+  );
+  if (!(scale > 0) || !Number.isFinite(scale)) {
+    fail("OCR_PAGE_FAILED", "PDF 页面过大，无法在安全尺寸内渲染扫描页。");
+  }
+  const viewport = page.getViewport({ scale });
+  const width = Math.max(1, Math.ceil(viewport.width));
+  const height = Math.max(1, Math.ceil(viewport.height));
+  if (width * height > MAX_PDF_RENDER_PIXELS || width > MAX_IMAGE_EDGE || height > MAX_IMAGE_EDGE) {
+    fail("OCR_PAGE_FAILED", "PDF 页面渲染尺寸超过安全上限，已拒绝 OCR。");
+  }
+
+  const canvas = new Offscreen(width, height);
+  const context = canvas.getContext("2d", { alpha: false });
+  if (!context) {
+    fail("OCR_PAGE_FAILED", "无法创建页面渲染画布。");
+  }
+  let renderTask = null;
+  let abortReject = null;
+  const abortPromise = new Promise((_, reject) => {
+    abortReject = reject;
+  });
+  const signal = options.signal;
+  const onAbort = () => {
+    try {
+      renderTask?.cancel?.();
+    } catch {
+      // 取消渲染失败不改变中止结果。
+    }
+    abortReject?.(abortError());
+  };
+  try {
+    context.fillStyle = "#ffffff";
+    context.fillRect(0, 0, width, height);
+    signal?.addEventListener?.("abort", onAbort, { once: true });
+    renderTask = page.render({
+      canvasContext: context,
+      viewport,
+      background: "#ffffff",
+    });
+    await Promise.race([renderTask.promise, abortPromise]);
+    const blob = await canvas.convertToBlob({ type: "image/png" });
+    return new Uint8Array(await blob.arrayBuffer());
+  } catch (error) {
+    if (signal?.aborted || error instanceof DocumentParseError) throw error;
+    fail("OCR_PAGE_FAILED", "PDF 扫描页渲染失败，本次提交已整体拒绝。");
+  } finally {
+    signal?.removeEventListener?.("abort", onAbort);
+    try {
+      canvas.width = 0;
+      canvas.height = 0;
+    } catch {
+      // 画布释放失败不影响已经得到的渲染结果。
+    }
+  }
+}
+
 const destroyedLoadingTasks = new WeakSet();
 
 function destroyLoadingTask(loadingTask) {
@@ -1189,6 +1330,66 @@ function destroyLoadingTask(loadingTask) {
     }
   } catch {
     // 清理失败不改变用户可见错误。
+  }
+}
+
+function cleanupPdfPage(page) {
+  try {
+    const result = page?.cleanup?.();
+    if (result && typeof result.then === "function") {
+      Promise.resolve(result).catch(() => {});
+    }
+  } catch {
+    // 页资源清理失败不影响已得到的解析结果。
+  }
+}
+
+/** 把渲染/读取失败收敛成带页号的 OCR 安全错误，不暴露原库异常文本。 */
+function withRenderedPageError(error, pageNumber, fallbackMessage) {
+  if (error instanceof ContractOcrError) {
+    if (error.code === "OCR_ABORTED" || (error.pages && error.pages.length > 0)) {
+      return error;
+    }
+    return new ContractOcrError(
+      error.code,
+      `第 ${pageNumber} 页：${error.message}`,
+      { pages: [pageNumber] },
+    );
+  }
+  if (error instanceof DocumentParseError) {
+    if (error.code === "PARSE_ABORTED") return error;
+    return new ContractOcrError(
+      error.code,
+      `第 ${pageNumber} 页：${error.message}`,
+      { pages: [pageNumber] },
+    );
+  }
+  return new ContractOcrError("OCR_PAGE_FAILED", fallbackMessage, {
+    pages: [pageNumber],
+  });
+}
+
+/**
+ * 只在该扫描页即将被 OCR 时读取并渲染，渲染完成后立刻清理 page；
+ * 返回的 PNG bytes 交给 recognizeOcrPages 当前页使用，随后由调用方释放。
+ */
+async function renderPdfPageForOcr(pdf, pageNumber, renderPage, options) {
+  let page = null;
+  try {
+    page = await pdf.getPage(pageNumber);
+    return await renderPage(page, {
+      signal: options.signal,
+      OffscreenCanvas: options.OffscreenCanvas,
+    });
+  } catch (error) {
+    if (options.signal?.aborted) throw error;
+    throw withRenderedPageError(
+      error,
+      pageNumber,
+      `第 ${pageNumber} 页本机 OCR 渲染失败，本次提交已整体拒绝。请检查该页是否损坏后重试。`,
+    );
+  } finally {
+    cleanupPdfPage(page);
   }
 }
 
@@ -1230,7 +1431,9 @@ function beginPdfResourceFetchTracking(fetchImpl) {
     } catch {
       resourceUrl = "";
     }
-    const tracked = resourceUrl.startsWith(assetPrefix);
+    // OCR 资源有自己的安全错误；不要把它误报成 PDF 字体/码表缺失。
+    const tracked =
+      resourceUrl.startsWith(assetPrefix) && !resourceUrl.includes("/ocr/");
     try {
       const response = await baseFetch(input, init);
       if (tracked && response && response.ok !== true) failures.push(resourceUrl);
@@ -1350,6 +1553,38 @@ async function runPdfExtraction(value, options = {}) {
 
   const pageTexts = [];
   const noTextPages = [];
+  const ocrEnabled = options.ocr === true;
+  const renderPage =
+    typeof options.renderPdfPage === "function"
+      ? options.renderPdfPage
+      : renderPdfPageToPng;
+  const ocrPageNumbers = [];
+  const ocrController = new AbortController();
+  let ocrTimedOut = false;
+  let ocrTimer = null;
+  const onOuterAbort = () => {
+    try {
+      ocrController.abort();
+    } catch {
+      // 已中止不影响后续安全错误。
+    }
+  };
+  if (ocrEnabled) {
+    if (options.signal?.aborted) throw abortError();
+    options.signal?.addEventListener?.("abort", onOuterAbort, { once: true });
+    ocrTimer = setTimeout(() => {
+      ocrTimedOut = true;
+      onOuterAbort();
+    }, OCR_TIMEOUT_MS);
+  }
+  const cleanupOcrTimer = () => {
+    if (ocrTimer) {
+      clearTimeout(ocrTimer);
+      ocrTimer = null;
+    }
+    options.signal?.removeEventListener?.("abort", onOuterAbort);
+  };
+
   try {
     const pageCount = Number(pdf?.numPages);
     if (!Number.isInteger(pageCount) || pageCount <= 0) {
@@ -1366,6 +1601,9 @@ async function runPdfExtraction(value, options = {}) {
     for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
       let page;
       try {
+        if (ocrEnabled && (options.signal?.aborted || ocrTimedOut)) {
+          throw abortError();
+        }
         page = await pdf.getPage(pageNumber);
         const content = await page.getTextContent({
           includeMarkedContent: false,
@@ -1375,6 +1613,17 @@ async function runPdfExtraction(value, options = {}) {
         pageTexts.push(pageText);
         if (!pageText.trim()) {
           noTextPages.push(pageNumber);
+          if (ocrEnabled) {
+            if (ocrPageNumbers.length >= OCR_MAX_PAGES) {
+              fail(
+                "OCR_PAGE_LIMIT",
+                `需要 OCR 的页面超过 ${OCR_MAX_PAGES} 页的安全上限，本次提交已整体拒绝。请拆分 PDF 后重试。`,
+                { pages: noTextPages },
+              );
+            }
+            // 只记录扫描页号；OCR 阶段按页渲染/识别，避免同时囤积多页 PNG。
+            ocrPageNumbers.push(pageNumber);
+          }
         } else {
           totalLength += pageText.length + (pageTexts.length > 1 ? 2 : 0);
           if (totalLength > MAX_CONTRACT_UTF16_UNITS) {
@@ -1388,54 +1637,132 @@ async function runPdfExtraction(value, options = {}) {
         if (error instanceof DocumentParseError) throw error;
         throw classifyPdfError(error, { page: pageNumber });
       } finally {
-        try {
-          const cleanupResult = page?.cleanup?.();
-          if (cleanupResult && typeof cleanupResult.then === "function") {
-            Promise.resolve(cleanupResult).catch(() => {});
-          }
-        } catch {
-          // 页资源清理失败不影响已得到的解析结果。
-        }
+        cleanupPdfPage(page);
       }
     }
+
+    // 扫描页只保存了页号；现在按页依次渲染并识别，上一页 bytes 在识别后立即释放。
+    // loadingTask 保持存活到最后一页 OCR 完成，最终在本函数的 finally 销毁。
+    const ocrPages = [];
+    if (ocrEnabled && ocrPageNumbers.length > 0) {
+      const ocrCandidates = ocrPageNumbers.map((pageNumber) => ({
+        pageNumber,
+        getBytes: () =>
+          renderPdfPageForOcr(pdf, pageNumber, renderPage, {
+            signal: ocrController.signal,
+            OffscreenCanvas: options.OffscreenCanvas,
+          }),
+      }));
+      let ocrResults;
+      try {
+        ocrResults = await recognizeOcrPages(ocrCandidates, {
+          signal: ocrController.signal,
+          loadWorker: options.loadOcrWorker,
+        });
+      } catch (error) {
+        throw classifyOcrError(error, { timedOut: ocrTimedOut });
+      } finally {
+        if (ocrTimer) clearTimeout(ocrTimer);
+        options.signal?.removeEventListener?.("abort", onOuterAbort);
+      }
+      for (const result of ocrResults) {
+        if (
+          !Number.isInteger(result.pageNumber) ||
+          result.pageNumber < 1 ||
+          result.pageNumber > pageTexts.length
+        ) {
+          fail("OCR_FAILED", "本机 OCR 返回了无效页码，本次提交已整体拒绝。");
+        }
+        pageTexts[result.pageNumber - 1] = result.text;
+        ocrPages.push({
+          pageNumber: result.pageNumber,
+          confidence: result.confidence,
+        });
+      }
+    } else {
+      if (ocrTimer) clearTimeout(ocrTimer);
+      options.signal?.removeEventListener?.("abort", onOuterAbort);
+    }
+
+    if (noTextPages.length > 0 && !ocrEnabled) {
+      const listed = formatPageList(noTextPages);
+      fail(
+        "PDF_NO_TEXT_PAGES",
+        `PDF 第 ${listed} 页没有可读文字层（可能是扫描页、图片页或空白页）；本次提交已整体拒绝，不会跳过该页。请改用 OCR 模式或提供带文字层的 PDF。`,
+        { pages: noTextPages },
+      );
+    }
+    if (ocrEnabled && noTextPages.length > 0 && ocrPages.length !== noTextPages.length) {
+      const missing = noTextPages.filter(
+        (page) => !ocrPages.some((item) => item.pageNumber === page),
+      );
+      fail(
+        "OCR_NO_TEXT",
+        `PDF 第 ${formatOcrPageList(missing)} 页未得到可用 OCR 结果，本次提交已整体拒绝，不会跳过该页。`,
+        { pages: missing },
+      );
+    }
+
+    const text = pageTexts.join("\n\n").replace(/\r\n?/g, "\n").trim();
+    if (!text) {
+      fail(
+        "PDF_NO_TEXT_PAGES",
+        ocrEnabled
+          ? "这份 PDF 没有可读文字层，且本机 OCR 未得到可用文字；本次提交已整体拒绝。"
+          : "这份 PDF 没有可读文字层，可能整份为扫描件或图片；请改用 OCR 模式或提供文本版。",
+        { pages: pageTexts.map((_, index) => index + 1) },
+      );
+    }
+    if (text.length > MAX_CONTRACT_UTF16_UNITS) {
+      fail(
+        "CONTENT_TOO_LONG",
+        `PDF 提取文字超过 ${MAX_CONTRACT_UTF16_UNITS.toLocaleString("zh-CN")} 个 UTF-16 字符单元，请拆分后重试。本工具不会截断正文。`,
+      );
+    }
+
+    const warnings = [
+      "PDF 按文字层和页面顺序提取；双栏、表格、页眉页脚与文本框的阅读顺序可能与原件版式不同，请以 PDF 原件预览为准。",
+    ];
+    if (ocrEnabled) {
+      if (ocrPages.length > 0) {
+        const listed = formatOcrPageList(ocrPages.map((item) => item.pageNumber));
+        warnings.push(
+          `第 ${listed} 页使用本机 OCR 识别（顺序已按原页合并），必须人工逐字核对；扫描页、手写、印章和表格线都可能造成误识。`,
+        );
+        const lowConfidence = ocrPages
+          .filter(
+            (item) =>
+              item.confidence === null ||
+              !Number.isFinite(item.confidence) ||
+              item.confidence < OCR_LOW_CONFIDENCE,
+          )
+          .map((item) => item.pageNumber);
+        if (lowConfidence.length > 0) {
+          warnings.push(
+            `第 ${formatOcrPageList(lowConfidence)} 页 OCR 平均置信度低或不可用（阈值 ${OCR_LOW_CONFIDENCE}），请重点人工核对，不能直接作为最终文本。`,
+          );
+        }
+      }
+      warnings.push(
+        "OCR 模式优先使用 PDF 文字层；若某页同时含少量可选文字（如页眉页脚）和扫描图，本工具不会对图片重复 OCR，图片正文可能遗漏，请核对图片文字。",
+      );
+    } else {
+      warnings.push("未使用 OCR；图片或扫描页中的文字不会被读取。");
+    }
+
+    return {
+      format: "pdf",
+      text,
+      pageCount: pageTexts.length,
+      charCount: text.length,
+      warnings,
+      ocr: ocrEnabled,
+      ocrPages,
+    };
   } finally {
+    cleanupOcrTimer();
     destroyLoadingTask(loadingTask);
   }
-
-  if (noTextPages.length > 0) {
-    const listed = formatPageList(noTextPages);
-    fail(
-      "PDF_NO_TEXT_PAGES",
-      `PDF 第 ${listed} 页没有可读文字层（可能是扫描页、图片页或空白页）；本次提交已整体拒绝，不会跳过该页。请先 OCR 或提供带文字层的 PDF。`,
-      { pages: noTextPages },
-    );
-  }
-
-  const text = pageTexts.join("\n\n").replace(/\r\n?/g, "\n").trim();
-  if (!text) {
-    fail(
-      "PDF_NO_TEXT_PAGES",
-      "这份 PDF 没有可读文字层，可能整份为扫描件或图片；本工具不读取图片中的文字，请先 OCR 或提供文本版。",
-      { pages: pageTexts.map((_, index) => index + 1) },
-    );
-  }
-  if (text.length > MAX_CONTRACT_UTF16_UNITS) {
-    fail(
-      "CONTENT_TOO_LONG",
-      `PDF 提取文字超过 ${MAX_CONTRACT_UTF16_UNITS.toLocaleString("zh-CN")} 个 UTF-16 字符单元，请拆分后重试。本工具不会截断正文。`,
-    );
-  }
-
-  return {
-    format: "pdf",
-    text,
-    pageCount: pageTexts.length,
-    charCount: text.length,
-    warnings: [
-      "PDF 按文字层和页面顺序提取；双栏、表格、页眉页脚与文本框的阅读顺序可能与原件版式不同，请以 PDF 原件预览为准。",
-      "未使用 OCR；图片或扫描页中的文字不会被读取。",
-    ],
-  };
 }
 
 export async function parsePdfBuffer(value, options = {}) {
@@ -1457,8 +1784,189 @@ export async function parsePdfBuffer(value, options = {}) {
   }
 }
 
+/**
+ * 图片入口：先校验 PNG/JPEG 签名和尺寸，再直接把原始 bytes 交给本机 OCR。
+ * 不渲染、不压缩、不上传；单张图片也算一个 OCR 页面。
+ */
+export async function parseImageBuffer(value, options = {}) {
+  const bytes = toUint8Array(value);
+  if (!bytes || bytes.length === 0) {
+    fail("IMAGE_EMPTY", "图片文件为空，未读取到任何内容。");
+  }
+  const controller = new AbortController();
+  let timedOut = false;
+  const onOuterAbort = () => controller.abort();
+  if (options.signal?.aborted) throw abortError();
+  options.signal?.addEventListener?.("abort", onOuterAbort, { once: true });
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, OCR_TIMEOUT_MS);
+  try {
+    const info = validateImageForOcr(bytes, options.extension);
+    const results = await recognizeOcrPages(
+      [{ pageNumber: 1, bytes }],
+      { signal: controller.signal, loadWorker: options.loadOcrWorker },
+    );
+    const result = results[0];
+    if (!result || !result.text) {
+      fail(
+        "OCR_NO_TEXT",
+        "图片未识别到可用文字，本次提交已整体拒绝。请提供更清晰或带文字层的文件。",
+        { pages: [1] },
+      );
+    }
+    const warnings = [
+      "图片已在本机 OCR，顺序为一页；扫描、手写、印章和表格线都可能造成误识，请逐字人工核对，不能直接作为最终文本。",
+    ];
+    if (
+      result.confidence === null ||
+      !Number.isFinite(result.confidence) ||
+      result.confidence < OCR_LOW_CONFIDENCE
+    ) {
+      warnings.push(
+        `图片 OCR 平均置信度低或不可用（阈值 ${OCR_LOW_CONFIDENCE}），请重点人工核对。`,
+      );
+    }
+    return {
+      format: info.format === "png" ? "png" : "jpg",
+      text: result.text,
+      pageCount: 1,
+      charCount: result.text.length,
+      warnings,
+      ocr: true,
+      ocrPages: [{ pageNumber: 1, confidence: result.confidence }],
+    };
+  } catch (error) {
+    throw classifyOcrError(error, { page: 1, timedOut });
+  } finally {
+    clearTimeout(timer);
+    options.signal?.removeEventListener?.("abort", onOuterAbort);
+  }
+}
+
+/**
+ * 旧版 .doc 只送到同源本机服务；请求体是原始 bytes，不带文件名。
+ * 页面切换/文件切换时通过 signal 中止 fetch。
+ */
+export async function parseLegacyDocViaLocalService(file, options = {}) {
+  const selection = validateLocalDocumentSelection(file);
+  if (selection.extension !== "doc") {
+    fail("FILE_TYPE_UNSUPPORTED", "本机旧版 Word 解析只接受 .doc 文件。");
+  }
+  const signal = options.signal;
+  if (signal?.aborted) throw abortError();
+  if (typeof file.arrayBuffer !== "function") {
+    fail("FILE_READ_FAILED", "当前浏览器无法读取该文件，请换用较新的浏览器。");
+  }
+  let buffer;
+  try {
+    buffer = await file.arrayBuffer();
+  } catch {
+    fail("FILE_READ_FAILED", "文件读取失败，请确认文件未被移动、删除或占用后重试。");
+  }
+  if (signal?.aborted) throw abortError();
+  const bytes = toUint8Array(buffer);
+  if (!bytes || bytes.length === 0) {
+    fail("FILE_EMPTY", "文件为空，未读取到任何内容；请重新导出或选择其他文件。");
+  }
+  if (bytes.length > MAX_FILE_BYTES) {
+    fail("FILE_TOO_LARGE", "文件超过 10 MiB，请压缩、拆分后再选择。本工具不会截断文件。");
+  }
+  const fetchImpl = typeof options.fetch === "function" ? options.fetch : globalThis.fetch;
+  if (typeof fetchImpl !== "function") {
+    fail("DOC_SERVICE_UNAVAILABLE", "当前浏览器无法连接本机 .doc 解析服务。");
+  }
+  const timeoutMs =
+    Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+      ? Math.min(Number(options.timeoutMs), DOC_PARSE_TIMEOUT_MS)
+      : DOC_PARSE_TIMEOUT_MS;
+  const controller = new AbortController();
+  let timedOut = false;
+  const onAbort = () => controller.abort();
+  signal?.addEventListener?.("abort", onAbort, { once: true });
+  const timer = setTimeout(() => {
+    timedOut = true;
+    controller.abort();
+  }, timeoutMs);
+  try {
+    let response;
+    try {
+      response = await fetchImpl(DOC_TEXT_ENDPOINT, {
+        method: "POST",
+        headers: { "Content-Type": "application/octet-stream" },
+        body: toArrayBuffer(bytes),
+        signal: controller.signal,
+        credentials: "same-origin",
+        cache: "no-store",
+      });
+    } catch {
+      if (signal?.aborted) throw abortError();
+      if (timedOut) {
+        fail(
+          "DOC_TIMEOUT",
+          `旧版 Word .doc 本机解析超过 ${Math.round(timeoutMs / 1000)} 秒，已终止本次解析。请压缩/拆分或另存为 .docx 后重试。`,
+        );
+      }
+      fail(
+        "DOC_SERVICE_UNAVAILABLE",
+        "无法连接同源本机 .doc 解析服务。请确认本地服务正在运行；本工具不会在演示模式或离线 file: 页面请求该接口。",
+      );
+    }
+
+    let payload = null;
+    try {
+      payload = await response.json();
+    } catch {
+      if (signal?.aborted) throw abortError();
+      if (timedOut) {
+        fail(
+          "DOC_TIMEOUT",
+          `旧版 Word .doc 本机解析超过 ${Math.round(timeoutMs / 1000)} 秒，已终止本次解析。`,
+        );
+      }
+      payload = null;
+    }
+    if (!response.ok) {
+      const code =
+        typeof payload?.error?.code === "string" ? payload.error.code : "DOC_PARSE_FAILED";
+      const message =
+        typeof payload?.error?.message === "string" && payload.error.message
+          ? payload.error.message
+          : "旧版 Word .doc 本机解析失败，本次提交已整体拒绝，不会回退到示例文本。";
+      throw new DocumentParseError(code, message);
+    }
+    const text = typeof payload?.text === "string" ? payload.text : "";
+    if (!text.trim()) {
+      fail("DOC_NO_TEXT", "旧版 Word .doc 未提取到正文文字，本次提交已整体拒绝。");
+    }
+    if (text.length > MAX_CONTRACT_UTF16_UNITS) {
+      fail(
+        "CONTENT_TOO_LONG",
+        `旧版 Word .doc 提取文字超过 ${MAX_CONTRACT_UTF16_UNITS.toLocaleString("zh-CN")} 个 UTF-16 字符单元，请拆分后重试。本工具不会截断正文。`,
+      );
+    }
+    const serverWarnings = Array.isArray(payload?.warnings)
+      ? payload.warnings.filter((item) => typeof item === "string")
+      : [];
+    return {
+      format: "doc",
+      text,
+      pageCount: null,
+      charCount: text.length,
+      warnings: [
+        ...serverWarnings,
+        "旧版 Word .doc 只在本机服务中读取正文与表格文本；页眉页脚、文本框、批注、图片和复杂版式可能缺失，请以 Word 原件核对。",
+      ],
+    };
+  } finally {
+    clearTimeout(timer);
+    signal?.removeEventListener?.("abort", onAbort);
+  }
+}
+
 export function serializeParseError(error) {
-  if (error instanceof DocumentParseError) {
+  if (error instanceof DocumentParseError || error instanceof ContractOcrError) {
     return {
       code: error.code,
       message: error.message,
@@ -1469,10 +1977,6 @@ export function serializeParseError(error) {
     code: "PARSE_FAILED",
     message: "文档解析失败，未生成可用正文。本次不会提交，也不会回退到示例文本。",
   };
-}
-
-function abortError() {
-  return new DocumentParseError("PARSE_ABORTED", "已取消本次文档解析。");
 }
 
 export function finalizeParsedWorkerResult(result, options = {}) {
@@ -1488,12 +1992,15 @@ export function finalizeParsedWorkerResult(result, options = {}) {
       DOMParser: options.DOMParser,
     });
   }
-  if (result.format === "pdf" && typeof result.text === "string") {
+  if (
+    ["pdf", "png", "jpg", "jpeg", "doc"].includes(result.format) &&
+    typeof result.text === "string"
+  ) {
     const text = result.text;
     if (!text.trim()) {
       throw new DocumentParseError(
         "DOCUMENT_EMPTY_TEXT",
-        "解析未得到任何文字正文，本次不会提交。请提供带文字层的 PDF 或 .docx。",
+        "解析未得到任何文字正文，本次不会提交。请提供可读的 PDF、图片、.doc 或 .docx。",
       );
     }
     if (text.length > MAX_CONTRACT_UTF16_UNITS) {
@@ -1516,6 +2023,10 @@ export function finalizeParsedWorkerResult(result, options = {}) {
  */
 export async function parseContractDocument(file, options = {}) {
   const selection = validateLocalDocumentSelection(file);
+  if (selection.extension === "doc") {
+    // .doc 走同源本机服务，不进入浏览器解析 Worker。
+    return parseLegacyDocViaLocalService(file, options);
+  }
   const signal = options.signal;
   if (signal?.aborted) throw abortError();
   if (typeof file.arrayBuffer !== "function") {
@@ -1560,25 +2071,41 @@ export async function parseContractDocument(file, options = {}) {
 
   const timeoutMs =
     Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
-      ? Math.min(Number(options.timeoutMs), 120000)
+      ? Math.min(Number(options.timeoutMs), OCR_TIMEOUT_MS)
       : PARSE_TIMEOUT_MS;
 
   return await new Promise((resolve, reject) => {
     let settled = false;
     let timer = null;
-    const cleanup = () => {
+    const cleanup = (notifyAbort = false) => {
       if (timer) clearTimeout(timer);
       timer = null;
       signal?.removeEventListener?.("abort", onAbort);
-      worker.terminate();
+      if (notifyAbort) {
+        // 先通知外层 Worker 中止内部 Tesseract worker，再终止解析 Worker。
+        try {
+          worker.postMessage({ id: 1, type: "abort" });
+        } catch {
+          // 已终止时忽略。
+        }
+        setTimeout(() => {
+          try {
+            worker.terminate();
+          } catch {
+            // 已终止时忽略。
+          }
+        }, 50);
+      } else {
+        worker.terminate();
+      }
     };
-    const finish = (handler, value) => {
+    const finish = (handler, value, optionsForCleanup = {}) => {
       if (settled) return;
       settled = true;
-      cleanup();
+      cleanup(optionsForCleanup.abort === true);
       handler(value);
     };
-    const onAbort = () => finish(reject, abortError());
+    const onAbort = () => finish(reject, abortError(), { abort: true });
 
     worker.addEventListener("error", () => {
       finish(
@@ -1635,8 +2162,9 @@ export async function parseContractDocument(file, options = {}) {
         reject,
         new DocumentParseError(
           "PARSE_TIMEOUT",
-          `文档解析超过 ${Math.round(timeoutMs / 1000)} 秒，已终止并清理本次解析。请压缩/拆分文件、对扫描页 OCR 后重试。`,
+          `文档解析超过 ${Math.round(timeoutMs / 1000)} 秒，已终止并清理本次解析。请压缩/拆分文件，或减少扫描页后重试。`,
         ),
+        { abort: true },
       );
     }, timeoutMs);
     signal?.addEventListener?.("abort", onAbort, { once: true });

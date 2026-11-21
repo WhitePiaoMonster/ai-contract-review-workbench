@@ -21,9 +21,21 @@ import {
   finalizeParsedWorkerResult,
   inspectZipDirectory,
   layoutPdfTextItems,
+  parseImageBuffer,
+  parseLegacyDocViaLocalService,
   parsePdfBuffer,
   readDocxDocumentXml,
 } from "../../运行文件/demo/contract-document-parser.mjs";
+import {
+  MAX_IMAGE_EDGE,
+  MAX_IMAGE_PIXELS,
+  OCR_MAX_PAGES,
+  createTesseractOcrWorker,
+  readJpegDimensions,
+  readPngDimensions,
+  recognizeOcrPages,
+  validateImageForOcr,
+} from "../../运行文件/demo/contract-document-ocr.mjs";
 
 const TEST_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const CORE_PATH = fileURLToPath(
@@ -885,6 +897,52 @@ test("主页面真实模式：PDF/DOCX 必须完成本机解析并明确确认�
   assert.match(MAIN_HTML, /id="parse-confirm"/);
   assert.match(MAIN_HTML, /text\.textContent = result\.text/);
   assert.match(MAIN_HTML, /result\.warnings/);
+  assert.match(MAIN_HTML, /OCR 最多 20 页/);
+  assert.match(MAIN_HTML, /JPG\/PNG/);
+  assert.match(MAIN_HTML, /旧版 \.doc 只送同源本机服务/);
+  assert.match(MAIN_HTML, /accept="\.pdf,\.doc,\.docx,\.txt,\.png,\.jpg,\.jpeg"/);
+});
+
+test("旧版 .doc 页面只在主动选择后 POST 原始 bytes 到同源本机服务", async () => {
+  const bytes = new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 1, 2, 3]);
+  const requests = [];
+  const fakeFetch = async (url, options) => {
+    requests.push({ url, options });
+    return {
+      ok: true,
+      async json() {
+        return { text: "旧版 Word 正文", warnings: ["旧版 Word 请核对版式"] };
+      },
+    };
+  };
+  const file = {
+    name: "虚构旧版合同.doc",
+    size: bytes.length,
+    async arrayBuffer() {
+      return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength);
+    },
+  };
+  const parsed = await parseLegacyDocViaLocalService(file, { fetch: fakeFetch });
+
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].url, "/api/document/doc-text");
+  assert.equal(requests[0].options.method, "POST");
+  assert.equal(requests[0].options.headers["Content-Type"], "application/octet-stream");
+  assert.equal(requests[0].options.credentials, "same-origin");
+  assert.deepEqual(new Uint8Array(requests[0].options.body), bytes);
+  assert.equal(JSON.stringify(requests[0].options).includes("虚构旧版合同"), false);
+  assert.equal(parsed.text, "旧版 Word 正文");
+  assert.equal(parsed.format, "doc");
+  assert.match(parsed.warnings.join("\n"), /版式/);
+
+  await assert.rejects(
+    () =>
+      parseLegacyDocViaLocalService(
+        { ...file, name: "伪装.docx" },
+        { fetch: fakeFetch },
+      ),
+    (error) => error.code === "FILE_TYPE_UNSUPPORTED",
+  );
 });
 
 function testCrc32(bytes) {
@@ -1020,6 +1078,336 @@ test("PDF 文本按页顺序组合，空文字页与页数上限整体拒绝", a
   ]);
   assert.match(lines, /右栏/);
   assert.match(lines, /下一行/);
+});
+
+function makePngBytes(width, height) {
+  const bytes = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]).copy(bytes, 0);
+  bytes.writeUInt32BE(13, 8);
+  bytes.write("IHDR", 12, "ascii");
+  bytes.writeUInt32BE(width, 16);
+  bytes.writeUInt32BE(height, 20);
+  return new Uint8Array(bytes);
+}
+
+function makeJpegBytes(width, height) {
+  const bytes = Buffer.alloc(30);
+  bytes[0] = 0xff;
+  bytes[1] = 0xd8;
+  bytes[2] = 0xff;
+  bytes[3] = 0xc0;
+  bytes.writeUInt16BE(17, 4);
+  bytes[6] = 8;
+  bytes.writeUInt16BE(height, 7);
+  bytes.writeUInt16BE(width, 9);
+  bytes[bytes.length - 2] = 0xff;
+  bytes[bytes.length - 1] = 0xd9;
+  return new Uint8Array(bytes);
+}
+
+function fakePdfWithPages(pageItems) {
+  return {
+    getDocument: () => ({
+      promise: Promise.resolve({
+        numPages: pageItems.length,
+        getPage: async (pageNumber) => ({
+          pageNumber,
+          getTextContent: async () => ({ items: pageItems[pageNumber - 1] || [] }),
+          cleanup() {},
+        }),
+      }),
+      onPassword: null,
+      destroy() {},
+    }),
+  };
+}
+
+function ocrResultText(text, confidence = 88) {
+  return { data: { text, confidence } };
+}
+
+test("PDF 混合页：文字层优先，扫描页 OCR 后按原页序合并并提示核对", async () => {
+  const pdfBytes = new TextEncoder().encode("%PDF-1.7\n");
+  const rendered = [];
+  const terminated = [];
+  const worker = {
+    recognize: async () => ocrResultText("第二页 OCR 正文", 82),
+    terminate: async () => terminated.push(1),
+  };
+  const parsed = await parsePdfBuffer(pdfBytes, {
+    ocr: true,
+    loadOcrWorker: async () => worker,
+    renderPdfPage: async (page) => {
+      rendered.push(page.pageNumber);
+      return new Uint8Array([1, 2, 3]);
+    },
+    loadPdfJs: async () =>
+      fakePdfWithPages([
+        [{ str: "第一页文字", transform: [0, 0, 0, 12, 20, 100], width: 72, hasEOL: true }],
+        [],
+        [{ str: "第三页文字", transform: [0, 0, 0, 12, 20, 100], width: 72, hasEOL: true }],
+      ]),
+  });
+
+  assert.deepEqual(rendered, [2]);
+  assert.equal(terminated.length, 1);
+  assert.equal(parsed.text, "第一页文字\n\n第二页 OCR 正文\n\n第三页文字");
+  assert.equal(parsed.pageCount, 3);
+  assert.deepEqual(parsed.ocrPages.map((item) => item.pageNumber), [2]);
+  const warnings = parsed.warnings.join("\n");
+  assert.match(warnings, /第 2 页使用本机 OCR/);
+  assert.match(warnings, /页眉页脚/);
+  assert.match(warnings, /人工/);
+});
+
+test("PDF 扫描页按需逐页渲染：第 2 页在第 1 页 OCR 完成后才读取", async () => {
+  const pdfBytes = new TextEncoder().encode("%PDF-1.7\n");
+  const events = [];
+  let firstRecognizeDone = false;
+  let renderedSecondPageEarly = false;
+  const worker = {
+    recognize: async (bytes) => {
+      const pageNumber = bytes[0];
+      events.push(`recognize-start-${pageNumber}`);
+      await new Promise((resolve) => setTimeout(resolve, 0));
+      if (pageNumber === 1) firstRecognizeDone = true;
+      events.push(`recognize-end-${pageNumber}`);
+      return ocrResultText(`第 ${pageNumber} 页 OCR 正文`, 90);
+    },
+    terminate: async () => events.push("terminate-worker"),
+  };
+  const loadingTask = {
+    promise: Promise.resolve({
+      numPages: 2,
+      getPage: async (pageNumber) => ({
+        pageNumber,
+        getTextContent: async () => ({ items: [] }),
+        cleanup() {
+          events.push(`cleanup-${pageNumber}`);
+        },
+      }),
+    }),
+    onPassword: null,
+    destroy() {
+      events.push("destroy-loading-task");
+    },
+  };
+  const parsed = await parsePdfBuffer(pdfBytes, {
+    ocr: true,
+    loadOcrWorker: async () => worker,
+    renderPdfPage: async (page) => {
+      events.push(`render-${page.pageNumber}`);
+      if (page.pageNumber === 2 && !firstRecognizeDone) {
+        renderedSecondPageEarly = true;
+      }
+      return new Uint8Array([page.pageNumber]);
+    },
+    loadPdfJs: async () => ({
+      getDocument: () => loadingTask,
+    }),
+  });
+
+  assert.equal(renderedSecondPageEarly, false);
+  assert.deepEqual(
+    events.filter((event) => event.startsWith("render-")),
+    ["render-1", "render-2"],
+  );
+  assert.ok(events.indexOf("render-2") > events.indexOf("recognize-end-1"));
+  assert.equal(events[events.length - 1], "destroy-loading-task");
+  assert.equal(parsed.text, "第 1 页 OCR 正文\n\n第 2 页 OCR 正文");
+  assert.deepEqual(
+    parsed.ocrPages.map((item) => item.pageNumber),
+    [1, 2],
+  );
+});
+
+test("PDF OCR 失败页、无文字页、中止与 20 页上限均整体拒绝", async () => {
+  const pdfBytes = new TextEncoder().encode("%PDF-1.7\n");
+  const twoPages = () =>
+    fakePdfWithPages([
+      [{ str: "有文字", transform: [0, 0, 0, 12, 20, 100], width: 36, hasEOL: true }],
+      [],
+    ]);
+
+  await assert.rejects(
+    () =>
+      parsePdfBuffer(pdfBytes, {
+        ocr: true,
+        loadPdfJs: async () => twoPages(),
+        renderPdfPage: async (page) => {
+          if (page.pageNumber === 2) throw new Error("render failed");
+          return new Uint8Array([1]);
+        },
+        loadOcrWorker: async () => ({
+          recognize: async () => {
+            throw new Error("渲染失败时不应进入 OCR 识别");
+          },
+          terminate: async () => {},
+        }),
+      }),
+    (error) => error.code === "OCR_PAGE_FAILED" && error.pages.includes(2),
+  );
+
+  let terminateCalls = 0;
+  await assert.rejects(
+    () =>
+      parsePdfBuffer(pdfBytes, {
+        ocr: true,
+        loadPdfJs: async () => twoPages(),
+        renderPdfPage: async () => new Uint8Array([1]),
+        loadOcrWorker: async () => ({
+          recognize: async () => ocrResultText("   ", 90),
+          terminate: async () => {
+            terminateCalls += 1;
+          },
+        }),
+      }),
+    (error) => error.code === "OCR_NO_TEXT" && error.pages.includes(2),
+  );
+  assert.equal(terminateCalls, 1);
+
+  const controller = new AbortController();
+  let abortTerminateCalls = 0;
+  const pending = parsePdfBuffer(pdfBytes, {
+    ocr: true,
+    signal: controller.signal,
+    loadPdfJs: async () => twoPages(),
+    renderPdfPage: async () => new Uint8Array([1]),
+    loadOcrWorker: async () => ({
+      recognize: async () => new Promise(() => {}),
+      terminate: async () => {
+        abortTerminateCalls += 1;
+      },
+    }),
+  });
+  await new Promise((resolve) => setTimeout(resolve, 10));
+  controller.abort();
+  await assert.rejects(pending, (error) => error.code === "PARSE_ABORTED");
+  assert.equal(abortTerminateCalls, 1);
+
+  await assert.rejects(
+    () =>
+      parsePdfBuffer(pdfBytes, {
+        ocr: true,
+        loadPdfJs: async () =>
+          fakePdfWithPages(Array.from({ length: OCR_MAX_PAGES + 1 }, () => [])),
+        renderPdfPage: async () => new Uint8Array([1]),
+      }),
+    (error) => error.code === "OCR_PAGE_LIMIT",
+  );
+});
+
+test("PNG/JPEG 先校验实际签名和尺寸，超限/伪装在解码与 OCR 前拒绝", async () => {
+  const png = makePngBytes(1200, 800);
+  const jpeg = makeJpegBytes(640, 480);
+  assert.deepEqual(readPngDimensions(png), { format: "png", width: 1200, height: 800 });
+  assert.deepEqual(readJpegDimensions(jpeg), { format: "jpeg", width: 640, height: 480 });
+  assert.equal(validateImageForOcr(png, "png").width, 1200);
+  assert.equal(validateImageForOcr(jpeg, "jpg").height, 480);
+
+  assert.throws(
+    () => validateImageForOcr(jpeg, "png"),
+    (error) => error.code === "IMAGE_SIGNATURE",
+  );
+  assert.throws(
+    () => validateImageForOcr(new Uint8Array([1, 2, 3]), "png"),
+    (error) => error.code === "IMAGE_SIGNATURE",
+  );
+  assert.throws(
+    () => validateImageForOcr(makePngBytes(MAX_IMAGE_EDGE + 1, 1), "png"),
+    (error) => error.code === "IMAGE_TOO_LARGE",
+  );
+  assert.throws(
+    () => validateImageForOcr(makePngBytes(4001, 4000), "png"),
+    (error) => error.code === "IMAGE_TOO_LARGE" && /MP/.test(error.message),
+  );
+  assert.equal(MAX_IMAGE_PIXELS, 16_000_000);
+
+  const recognizeCalls = [];
+  let terminated = 0;
+  const parsed = await parseImageBuffer(png, {
+    extension: "png",
+    loadOcrWorker: async () => ({
+      recognize: async (bytes) => {
+        recognizeCalls.push(bytes.length);
+        return ocrResultText("图片里的合同文字", 93);
+      },
+      terminate: async () => {
+        terminated += 1;
+      },
+    }),
+  });
+  assert.equal(parsed.text, "图片里的合同文字");
+  assert.equal(parsed.format, "png");
+  assert.equal(parsed.pageCount, 1);
+  assert.equal(parsed.ocr, true);
+  assert.deepEqual(recognizeCalls, [png.length]);
+  assert.equal(terminated, 1);
+
+  let errorTerminated = 0;
+  await assert.rejects(
+    () =>
+      parseImageBuffer(jpeg, {
+        extension: "jpeg",
+        loadOcrWorker: async () => ({
+          recognize: async () => {
+            throw new Error("bad image");
+          },
+          terminate: async () => {
+            errorTerminated += 1;
+          },
+        }),
+      }),
+    (error) => error.code === "OCR_PAGE_FAILED" && error.pages.includes(1),
+  );
+  assert.equal(errorTerminated, 1);
+
+  await assert.rejects(
+    () =>
+      recognizeOcrPages(
+        Array.from({ length: OCR_MAX_PAGES + 1 }, (_, index) => ({
+          pageNumber: index + 1,
+          bytes: png,
+        })),
+      ),
+    (error) => error.code === "OCR_PAGE_LIMIT",
+  );
+});
+
+test("Tesseract.js 7 使用固定同源路径、bytes 和正确的缓存/legacy 选项", async () => {
+  let seen = null;
+  let terminated = 0;
+  const worker = await createTesseractOcrWorker({
+    tesseractModule: {
+      createWorker: async (langs, oem, options) => {
+        seen = { langs, oem, options };
+        return {
+          recognize: async (bytes) => ({
+            data: { text: `识别 ${bytes.length}`, confidence: 90 },
+          }),
+          terminate: async () => {
+            terminated += 1;
+          },
+        };
+      },
+    },
+  });
+  const result = await worker.recognize(new Uint8Array([1, 2, 3]));
+  assert.equal(result.data.text, "识别 3");
+  await worker.terminate();
+
+  assert.equal(seen.langs, "chi_sim+eng");
+  assert.equal(seen.oem, 1);
+  assert.match(seen.options.workerPath, /\/document-parser\/ocr\/worker\.min\.js$/);
+  assert.match(seen.options.corePath, /\/document-parser\/ocr\/tesseract-core-lstm\.wasm\.js$/);
+  assert.match(seen.options.langPath, /\/document-parser\/ocr$/);
+  assert.equal(seen.options.workerBlobURL, false);
+  assert.equal(seen.options.cacheMethod, "none");
+  assert.equal(seen.options.legacyCore, false);
+  assert.equal(seen.options.legacyLang, false);
+  assert.equal(seen.options.gzip, true);
+  assert.doesNotMatch(JSON.stringify(seen), /cdn|unpkg|jsdelivr/i);
+  assert.equal(terminated, 1);
 });
 
 test("PDF 使用 useWorkerFetch 获取 CMap/字体，资源失败时不可静默作为正文", async () => {
@@ -1489,7 +1877,10 @@ test("DOCX 压缩包签名、加密与中央目录上限在 JSZip 之前拒绝",
   assert.equal(MAX_DOCX_UNCOMPRESSED_BYTES, 50 * 1024 * 1024);
   assert.equal(MAX_DOCX_XML_BYTES, 2 * 1024 * 1024);
   assert.equal(PARSE_TIMEOUT_MS, 45000);
-  assert.match(MAIN_HTML, /timeoutMs: 45000/);
+  assert.match(
+    MAIN_HTML,
+    /timeoutMs: record\.type === "doc" \? 15000 : 180000/,
+  );
   assert.match(MAIN_HTML, /正文 XML 最多 2 MiB/);
 
   await assert.rejects(
@@ -1792,6 +2183,11 @@ test("文档解析资源只按固定文件与安全扩展名白名单提供，�
     ["cmaps/UniGB-UCS2-H.bcmap", "bcmap"],
     ["standard_fonts/FoxitSans.pfb", "pfb"],
     ["standard_fonts/FoxitSans.ttf", "ttf"],
+    ["ocr/tesseract.mjs", "export const fixture = 'tesseract';"],
+    ["ocr/worker.min.js", "self.Tesseract = {};"],
+    ["ocr/tesseract-core-lstm.wasm.js", "self.TesseractCore = {};"],
+    ["ocr/chi_sim.traineddata.gz", "chi"],
+    ["ocr/eng.traineddata.gz", "eng"],
     ["wasm/openjpeg.wasm", "wasm"],
     ["icc/display.icc", "icc"],
   ];
@@ -1812,10 +2208,19 @@ test("文档解析资源只按固定文件与安全扩展名白名单提供，�
       assert.equal(parserWorker.status, 200);
       assert.match(parserWorker.headers["content-type"], /javascript/);
 
+      const ocrModule = await request(port, { path: "/contract-document-ocr.mjs" });
+      assert.equal(ocrModule.status, 200);
+      assert.match(ocrModule.headers["content-type"], /javascript/);
+
       const expected = [
         ["/document-parser/pdf.mjs", /javascript/],
         ["/document-parser/pdf.worker.mjs", /javascript/],
         ["/document-parser/jszip.min.js", /javascript/],
+        ["/document-parser/ocr/tesseract.mjs", /javascript/],
+        ["/document-parser/ocr/worker.min.js", /javascript/],
+        ["/document-parser/ocr/tesseract-core-lstm.wasm.js", /javascript/],
+        ["/document-parser/ocr/chi_sim.traineddata.gz", /application\/octet-stream/],
+        ["/document-parser/ocr/eng.traineddata.gz", /application\/octet-stream/],
         ["/document-parser/cmaps/UniGB-UCS2-H.bcmap", /application\/octet-stream/],
         ["/document-parser/standard_fonts/FoxitSans.pfb", /application\/octet-stream/],
         ["/document-parser/standard_fonts/FoxitSans.ttf", /font\/ttf/],
@@ -1839,6 +2244,11 @@ test("文档解析资源只按固定文件与安全扩展名白名单提供，�
         "/document-parser/standard_fonts/FoxitSans.woff",
         "/document-parser/wasm/openjpeg.wasm",
         "/document-parser/icc/display.icc",
+        "/document-parser/ocr/",
+        "/document-parser/ocr/tesseract.esm.min.js",
+        "/document-parser/ocr/nested/worker.min.js",
+        "/document-parser/ocr/unknown.traineddata.gz",
+        "/document-parser/ocr/tesseract-core-simd.wasm.js",
         "/document-parser/secret.txt",
         "/document-parser/../合同评审流程指引.html",
       ];
@@ -1868,6 +2278,8 @@ test("文档解析资源只按固定文件与安全扩展名白名单提供，�
       assert.doesNotMatch(joined, /TOPSECRET/);
       assert.match(joined, /GET document_asset 200/);
       assert.match(joined, /GET parser_module 200/);
+      assert.match(joined, /GET ocr_module 200/);
+      assert.match(joined, /GET ocr_asset 200/);
     });
   } finally {
     await rm(root, { recursive: true, force: true });

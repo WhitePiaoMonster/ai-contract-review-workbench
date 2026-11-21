@@ -10,17 +10,21 @@
  * - GET /data/合同评审制度库.js            制度库（运行包存在时）
  * - GET /contract-document-parser.mjs      本机文档解析入口（按需）
  * - GET /contract-document-parser.worker.mjs 隔离解析 Worker（按需）
- * - GET /document-parser/<固定资源>        PDF.js / JSZip 及 CJK、字体资源（存在时）
+ * - GET /contract-document-ocr.mjs         本机 OCR 适配入口（按需）
+ * - GET /document-parser/<固定资源>        PDF.js / JSZip / OCR 及 CJK、字体资源（存在时）
  * - GET /healthz                           服务状态与上游是否已配置
  * - POST /api/review                       合同初审（同源、JSON、严格字段校验）
+ * - POST /api/document/doc-text            旧版 Word .doc 内存 Worker（同源、二进制）
  *
  * 静态资源按精确 URL 或固定类别白名单读取，无目录列表、无任意文件读取；
- * 无 CORS、无依赖。原始 PDF/DOCX 不经过本服务上传。API Key 只在服务端环境变量。
+ * 无 CORS、无依赖。原始 PDF/图片/DOCX 不经过本服务；旧版 .doc 仅在主动选择后
+ * 进入本机内存 Worker，不落盘、不送上游。API Key 只在服务端环境变量。
  */
 import http from "node:http";
 import { readFile } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { Worker } from "node:worker_threads";
 
 import {
   createDeepSeekProvider,
@@ -53,9 +57,18 @@ const PARSER_MODULE_PATH = fileURLToPath(
 const PARSER_WORKER_PATH = fileURLToPath(
   new URL("../demo/contract-document-parser.worker.mjs", import.meta.url),
 );
+const OCR_MODULE_PATH = fileURLToPath(
+  new URL("../demo/contract-document-ocr.mjs", import.meta.url),
+);
+const LEGACY_WORD_WORKER_PATH = fileURLToPath(
+  new URL("./legacy_word_worker.cjs", import.meta.url),
+);
 const DOCUMENT_PARSER_ROOT = resolve(
   fileURLToPath(new URL("../demo/document-parser/", import.meta.url)),
 );
+export const MAX_DOC_BYTES = 10 * 1024 * 1024;
+export const DOC_REQUEST_TIMEOUT_MS = 15000;
+const DOC_WORKER_MEMORY_MB = 128;
 const ALLOWED_INPUT_KEYS = new Set(["contract_text", "stance", "focus"]);
 // 静态资源按精确 URL 或固定类别白名单提供。解析资源只允许下面固定
 // 文件与 CMap、标准字体三类明确扩展名；不提供目录、源码目录、
@@ -96,6 +109,11 @@ const STATIC_ROUTES = Object.freeze({
     contentType: "text/javascript; charset=utf-8",
     label: "parser_worker",
   },
+  "/contract-document-ocr.mjs": {
+    pathKey: "ocrModulePath",
+    contentType: "text/javascript; charset=utf-8",
+    label: "ocr_module",
+  },
 });
 const DOCUMENT_FILE_ROUTES = Object.freeze({
   "/document-parser/pdf.mjs": {
@@ -112,6 +130,31 @@ const DOCUMENT_FILE_ROUTES = Object.freeze({
     relativeName: "jszip.min.js",
     contentType: "text/javascript; charset=utf-8",
     label: "document_asset",
+  },
+  "/document-parser/ocr/tesseract.mjs": {
+    relativeName: "ocr/tesseract.mjs",
+    contentType: "text/javascript; charset=utf-8",
+    label: "ocr_asset",
+  },
+  "/document-parser/ocr/worker.min.js": {
+    relativeName: "ocr/worker.min.js",
+    contentType: "text/javascript; charset=utf-8",
+    label: "ocr_asset",
+  },
+  "/document-parser/ocr/tesseract-core-lstm.wasm.js": {
+    relativeName: "ocr/tesseract-core-lstm.wasm.js",
+    contentType: "text/javascript; charset=utf-8",
+    label: "ocr_asset",
+  },
+  "/document-parser/ocr/chi_sim.traineddata.gz": {
+    relativeName: "ocr/chi_sim.traineddata.gz",
+    contentType: "application/octet-stream",
+    label: "ocr_asset",
+  },
+  "/document-parser/ocr/eng.traineddata.gz": {
+    relativeName: "ocr/eng.traineddata.gz",
+    contentType: "application/octet-stream",
+    label: "ocr_asset",
   },
 });
 const DOCUMENT_ASSET_CATEGORIES = Object.freeze([
@@ -155,6 +198,17 @@ const PROVIDER_STATUS = Object.freeze({
   UPSTREAM_RATE_LIMIT: 429,
   UPSTREAM_TIMEOUT: 504,
 });
+const DOC_ERROR_STATUS = Object.freeze({
+  LEGACY_WORD_DEPENDENCY_MISSING: 503,
+  LEGACY_WORD_INVALID: 400,
+  LEGACY_WORD_ENCRYPTED: 422,
+  LEGACY_WORD_NO_TEXT: 422,
+  LEGACY_WORD_TOO_LONG: 413,
+  LEGACY_WORD_FAILED: 422,
+  DOC_PARSE_FAILED: 422,
+  DOC_TIMEOUT: 504,
+  DOC_CANCELLED: 400,
+});
 const SAFE_MESSAGES = Object.freeze({
   INVALID_INPUT: "请求内容无效，请检查合同文本、立场和审查重点。",
   ORIGIN_DENIED: "请求来源不被允许。",
@@ -169,6 +223,19 @@ const SAFE_MESSAGES = Object.freeze({
   NOT_FOUND: "未找到请求的资源。",
   METHOD_NOT_ALLOWED: "请求方法不被支持。",
   INTERNAL_ERROR: "服务处理失败。",
+  DOC_UNSUPPORTED_MEDIA_TYPE: "旧版 Word 解析请求必须使用 application/octet-stream。",
+  DOC_TOO_LARGE: "旧版 Word 文件超过 10 MiB，本工具不会截断。",
+  DOC_EMPTY: "旧版 Word 文件为空。",
+  DOC_BUSY: "本机旧版 Word 解析正忙，请稍后重试。",
+  DOC_TIMEOUT: "旧版 Word 本机解析超时，已终止本次解析。",
+  DOC_CANCELLED: "旧版 Word 本机解析已取消。",
+  LEGACY_WORD_DEPENDENCY_MISSING: "旧版 Word 解析依赖缺失，请由负责人放入固定版本 word-extractor。",
+  LEGACY_WORD_INVALID: "该文件不是可读取的旧版 Word .doc。",
+  LEGACY_WORD_ENCRYPTED: "该旧版 Word .doc 受密码/加密保护，无法读取。",
+  LEGACY_WORD_NO_TEXT: "旧版 Word .doc 未提取到正文文字。",
+  LEGACY_WORD_TOO_LONG: "旧版 Word .doc 提取文字超过 20,000 字，请拆分。",
+  LEGACY_WORD_FAILED: "旧版 Word .doc 解析失败。",
+  DOC_PARSE_FAILED: "旧版 Word .doc 解析失败。",
 });
 
 class HttpError extends Error {
@@ -357,6 +424,248 @@ async function readRequestBody(req) {
   };
 }
 
+function bufferToArrayBuffer(buffer) {
+  return buffer.buffer.slice(buffer.byteOffset, buffer.byteOffset + buffer.byteLength);
+}
+
+/**
+ * 只读取 application/octet-stream 请求体；声明或实际超过 10 MiB 都拒绝。
+ * 超时/断连时销毁 socket，避免继续接收 stalled body。
+ */
+function readBinaryRequestBody(req, options = {}) {
+  const maxBytes =
+    Number.isFinite(options.maxBytes) && options.maxBytes > 0
+      ? options.maxBytes
+      : MAX_DOC_BYTES;
+  const timeoutMs =
+    Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+      ? options.timeoutMs
+      : DOC_REQUEST_TIMEOUT_MS;
+  const declared = Number(req.headers["content-length"]);
+  if (Number.isFinite(declared) && declared > maxBytes) {
+    req.resume();
+    return Promise.reject(new HttpError(413, "DOC_TOO_LARGE"));
+  }
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let total = 0;
+    const chunks = [];
+    let timer = null;
+    const cleanup = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      req.removeListener("data", onData);
+      req.removeListener("end", onEnd);
+      req.removeListener("aborted", onAborted);
+      req.removeListener("error", onError);
+      req.removeListener("close", onClose);
+    };
+    const finish = (handler, value, { destroy = false } = {}) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      if (destroy) {
+        try {
+          req.destroy();
+        } catch {
+          // 已断开时忽略。
+        }
+      }
+      handler(value);
+    };
+    const onData = (chunk) => {
+      total += chunk.length;
+      if (total > maxBytes) {
+        chunks.length = 0;
+        // 继续排空已到达的数据，随后由路由返回固定 413；不再缓存正文。
+        req.resume();
+        finish(reject, new HttpError(413, "DOC_TOO_LARGE"));
+        return;
+      }
+      chunks.push(chunk);
+    };
+    const onEnd = () => finish(resolve, Buffer.concat(chunks, total));
+    const onAborted = () => finish(reject, new HttpError(400, "DOC_CANCELLED"));
+    const onError = () => finish(reject, new HttpError(400, "DOC_CANCELLED"));
+    const onClose = () => {
+      if (!req.complete) finish(reject, new HttpError(400, "DOC_CANCELLED"));
+    };
+    timer = setTimeout(() => {
+      finish(reject, new HttpError(504, "DOC_TIMEOUT"), { destroy: true });
+    }, timeoutMs);
+    req.on("data", onData);
+    req.on("end", onEnd);
+    req.on("aborted", onAborted);
+    req.on("error", onError);
+    req.on("close", onClose);
+  });
+}
+
+/**
+ * 在独立 Node Worker 中运行 word-extractor。env:{} 明确移除 provider 密钥等
+ * 继承环境；resourceLimits 限制 Worker 堆，超时/断连时 terminate。
+ */
+function runLegacyWordWorker(buffer, options = {}) {
+  const workerPath =
+    typeof options.workerPath === "string" && options.workerPath
+      ? options.workerPath
+      : LEGACY_WORD_WORKER_PATH;
+  const timeoutMs =
+    Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+      ? Math.min(options.timeoutMs, DOC_REQUEST_TIMEOUT_MS)
+      : DOC_REQUEST_TIMEOUT_MS;
+  const signal = options.signal;
+  return new Promise((resolve, reject) => {
+    let settled = false;
+    let timer = null;
+    let worker;
+    try {
+      worker = new Worker(workerPath, {
+        env: {},
+        resourceLimits: {
+          maxOldGenerationSizeMb: DOC_WORKER_MEMORY_MB,
+          maxYoungGenerationSizeMb: 32,
+        },
+      });
+    } catch {
+      reject(
+        new HttpError(503, "LEGACY_WORD_DEPENDENCY_MISSING"),
+      );
+      return;
+    }
+    const cleanup = () => {
+      if (timer) clearTimeout(timer);
+      timer = null;
+      signal?.removeEventListener?.("abort", onAbort);
+      try {
+        worker.terminate();
+      } catch {
+        // 已退出时忽略。
+      }
+    };
+    const finish = (handler, value) => {
+      if (settled) return;
+      settled = true;
+      cleanup();
+      handler(value);
+    };
+    const onAbort = () => finish(reject, new HttpError(400, "DOC_CANCELLED"));
+    signal?.addEventListener?.("abort", onAbort, { once: true });
+    worker.once("message", (message) => {
+      if (!message || typeof message !== "object") {
+        finish(reject, new HttpError(422, "LEGACY_WORD_FAILED"));
+        return;
+      }
+      if (message.ok === true) {
+        const text = typeof message.text === "string" ? message.text : "";
+        if (!text.trim()) {
+          finish(reject, new HttpError(422, "LEGACY_WORD_NO_TEXT"));
+          return;
+        }
+        if (text.length > 20000) {
+          finish(reject, new HttpError(413, "LEGACY_WORD_TOO_LONG"));
+          return;
+        }
+        const warnings = Array.isArray(message.warnings)
+          ? message.warnings
+              .filter((item) => typeof item === "string" && item.length <= 500)
+              .slice(0, 8)
+          : [];
+        finish(resolve, { text, warnings });
+        return;
+      }
+      const code =
+        typeof message.error?.code === "string" &&
+        Object.hasOwn(DOC_ERROR_STATUS, message.error.code)
+          ? message.error.code
+          : "LEGACY_WORD_FAILED";
+      finish(reject, new HttpError(DOC_ERROR_STATUS[code], code));
+    });
+    worker.once("error", (error) => {
+      const code =
+        error?.code === "MODULE_NOT_FOUND"
+          ? "LEGACY_WORD_DEPENDENCY_MISSING"
+          : "LEGACY_WORD_FAILED";
+      finish(reject, new HttpError(DOC_ERROR_STATUS[code], code));
+    });
+    worker.once("exit", () => {
+      if (!settled) finish(reject, new HttpError(422, "LEGACY_WORD_FAILED"));
+    });
+    timer = setTimeout(() => {
+      finish(reject, new HttpError(504, "DOC_TIMEOUT"));
+    }, timeoutMs);
+    if (signal?.aborted) {
+      onAbort();
+      return;
+    }
+    try {
+      const arrayBuffer = bufferToArrayBuffer(buffer);
+      worker.postMessage({ type: "extract", id: 1, buffer: arrayBuffer }, [
+        arrayBuffer,
+      ]);
+    } catch {
+      finish(reject, new HttpError(422, "LEGACY_WORD_FAILED"));
+    }
+  });
+}
+
+async function handleDocText(req, res, context) {
+  const port = getListeningPort(context.server);
+  const expectedOrigin = `http://${HOST}:${port}`;
+  if (req.headers.origin !== expectedOrigin) {
+    throw new HttpError(403, "ORIGIN_DENIED");
+  }
+  const contentType =
+    typeof req.headers["content-type"] === "string"
+      ? req.headers["content-type"].trim().toLowerCase()
+      : "";
+  if (contentType !== "application/octet-stream") {
+    throw new HttpError(415, "DOC_UNSUPPORTED_MEDIA_TYPE");
+  }
+  if (context.docActive) {
+    throw new HttpError(429, "DOC_BUSY");
+  }
+  context.docActive = true;
+  const startedAt = Date.now();
+  const controller = new AbortController();
+  let resClosed = false;
+  const onResClose = () => {
+    if (!res.writableEnded) {
+      resClosed = true;
+      controller.abort();
+    }
+  };
+  res.once("close", onResClose);
+  try {
+    const remaining = Math.max(1, DOC_REQUEST_TIMEOUT_MS - (Date.now() - startedAt));
+    const body = await readBinaryRequestBody(req, {
+      maxBytes: MAX_DOC_BYTES,
+      timeoutMs: remaining,
+    });
+    if (resClosed || controller.signal.aborted) {
+      throw new HttpError(400, "DOC_CANCELLED");
+    }
+    if (body.length === 0) throw new HttpError(400, "DOC_EMPTY");
+    if (body.length > MAX_DOC_BYTES) throw new HttpError(413, "DOC_TOO_LARGE");
+    const workerRemaining = Math.max(
+      1,
+      DOC_REQUEST_TIMEOUT_MS - (Date.now() - startedAt),
+    );
+    const result = await runLegacyWordWorker(body, {
+      workerPath: context.paths.legacyWordWorkerPath,
+      timeoutMs: workerRemaining,
+      signal: controller.signal,
+    });
+    if (resClosed || controller.signal.aborted) {
+      throw new HttpError(400, "DOC_CANCELLED");
+    }
+    sendJson(res, 200, { text: result.text, warnings: result.warnings });
+  } finally {
+    context.docActive = false;
+    res.removeListener("close", onResClose);
+  }
+}
+
 function validateReviewInput(value) {
   if (!isPlainObject(value)) throw new HttpError(400, "INVALID_INPUT");
   const keys = Object.keys(value);
@@ -538,6 +847,16 @@ async function handleRequest(req, res, context) {
       return;
     }
 
+    if (pathname === "/api/document/doc-text") {
+      routeLabel = "doc_text";
+      if (method !== "POST") {
+        throw new HttpError(405, "METHOD_NOT_ALLOWED");
+      }
+      await handleDocText(req, res, context);
+      status = 200;
+      return;
+    }
+
     if (pathname === "/healthz") {
       routeLabel = "healthz";
       throw new HttpError(405, "METHOD_NOT_ALLOWED");
@@ -598,6 +917,15 @@ export function createLocalReviewServer(options = {}) {
     typeof options.parserWorkerPath === "string" && options.parserWorkerPath.trim()
       ? resolve(options.parserWorkerPath)
       : PARSER_WORKER_PATH;
+  const ocrModulePath =
+    typeof options.ocrModulePath === "string" && options.ocrModulePath.trim()
+      ? resolve(options.ocrModulePath)
+      : OCR_MODULE_PATH;
+  const legacyWordWorkerPath =
+    typeof options.legacyWordWorkerPath === "string" &&
+    options.legacyWordWorkerPath.trim()
+      ? resolve(options.legacyWordWorkerPath)
+      : LEGACY_WORD_WORKER_PATH;
   const documentParserRoot =
     typeof options.documentParserRoot === "string" &&
     options.documentParserRoot.trim()
@@ -616,9 +944,12 @@ export function createLocalReviewServer(options = {}) {
       dataPath,
       parserModulePath,
       parserWorkerPath,
+      ocrModulePath,
+      legacyWordWorkerPath,
       documentParserRoot,
     },
     logger,
+    docActive: false,
     server: null,
   };
 

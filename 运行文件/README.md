@@ -37,11 +37,11 @@
 
 非浏览器自检：`双击启动.cmd --check`、`双击查看演示.cmd --check` 只检查 Node/路径；`start-local-review.ps1 -ProbeOnly` 只探测端口。这些参数不会启动服务或打开浏览器。
 
-## 上传 PDF 和 Word
+## 上传扫描件、PDF 和 Word
 
-本地真实模式可上传带文字层的 PDF、Word DOCX 和 UTF-8 TXT，也可粘贴文本。PDF 和 DOCX 在浏览器本机解析，先核对全文并确认，再进入第 0 步；确认向 DeepSeek 发送后，才提交正文、立场和审查重点。
+本地真实模式支持 PDF、JPG、PNG、Word .doc/.docx、UTF-8 TXT 和粘贴文本。扫描 PDF 与单张图片使用浏览器内的简体中文和英文 OCR。PDF 有文字层的页优先用文字层，扫描页识别后按原页序合并。DOCX 在浏览器内解析，旧版 .doc 只交给同源本机服务提取。核对全文并确认后进入第 0 步，再单独确认向 DeepSeek 发送正文、立场和审查重点。
 
-单文件最多 10 MiB，PDF 最多 300 页，DOCX 声明解压总量最多 50 MiB、正文 XML 最多 2 MiB，正文最多 20,000 个 UTF-16 码元。扫描件需在本地先做 OCR，旧版 .doc 请另存为 .docx。复杂排版、图片文字、页眉页脚等请与原件逐项核对。页面解析资源随包提供，打开离线演示时继续使用虚构示例。
+单文件最多 10 MiB，PDF 最多 300 页且最多 20 页本机 OCR，正文最多 20,000 个 UTF-16 码元。OCR 可能错字或漏字，请与原件逐页核对，发现错误可在粘贴文本入口使用纠正后的文字。表格、页眉页脚和 Word 内嵌图片请按原件核对。页面解析资源随包提供，打开离线演示时继续使用虚构示例。
 
 ## 密钥
 
@@ -55,4 +55,12 @@
 node --check 运行文件/tools/local_contract_review_server.mjs
 node --check 运行文件/tools/deepseek_review_provider.mjs
 node --test --test-isolation=none 测试文件/tests/contract_review_local.test.mjs 测试文件/tests/contract_review_result.test.mjs 测试文件/tests/local_contract_review_server.test.mjs 测试文件/tests/contract_review_policy_integration.test.mjs
+```
+
+## 从 Git 工作区准备 Word 提取依赖
+
+正式 ZIP 已随包提供依赖。直接从 GitHub 检出源码时，在项目根目录执行下列命令准备锁定的 Word 提取依赖。
+
+```powershell
+npm ci --prefix 运行文件/tools/vendor/word-extractor --ignore-scripts --omit=dev
 ```
