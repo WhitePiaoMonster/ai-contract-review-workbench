@@ -2201,16 +2201,27 @@ test("文档解析资源只按固定文件与安全扩展名白名单提供，�
       const parserModule = await request(port, { path: "/contract-document-parser.mjs" });
       assert.equal(parserModule.status, 200);
       assert.match(parserModule.headers["content-type"], /javascript/);
+      assert.equal(parserModule.headers["cache-control"], "no-cache");
+      assert.ok(parserModule.headers.etag);
+
+      const parserModuleCached = await request(port, {
+        path: "/contract-document-parser.mjs",
+        headers: { "if-none-match": parserModule.headers.etag },
+      });
+      assert.equal(parserModuleCached.status, 304);
+      assert.equal(parserModuleCached.text, "");
 
       const parserWorker = await request(port, {
         path: "/contract-document-parser.worker.mjs",
       });
       assert.equal(parserWorker.status, 200);
       assert.match(parserWorker.headers["content-type"], /javascript/);
+      assert.equal(parserWorker.headers["cache-control"], "no-cache");
 
       const ocrModule = await request(port, { path: "/contract-document-ocr.mjs" });
       assert.equal(ocrModule.status, 200);
       assert.match(ocrModule.headers["content-type"], /javascript/);
+      assert.equal(ocrModule.headers["cache-control"], "no-cache");
 
       const expected = [
         ["/document-parser/pdf.mjs", /javascript/],
@@ -2229,7 +2240,7 @@ test("文档解析资源只按固定文件与安全扩展名白名单提供，�
         const response = await request(port, { path });
         assert.equal(response.status, 200, path);
         assert.match(response.headers["content-type"], contentType, path);
-        assert.equal(response.headers["cache-control"], "no-store");
+        assert.equal(response.headers["cache-control"], "no-cache");
         assert.equal(response.headers["x-content-type-options"], "nosniff");
         assert.equal(response.headers["access-control-allow-origin"], undefined);
       }

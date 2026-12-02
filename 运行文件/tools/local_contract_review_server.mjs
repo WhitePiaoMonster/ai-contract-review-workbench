@@ -21,7 +21,7 @@
  * 进入本机内存 Worker，不落盘、不送上游。API Key 只在服务端环境变量。
  */
 import http from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
@@ -103,16 +103,19 @@ const STATIC_ROUTES = Object.freeze({
     pathKey: "parserModulePath",
     contentType: "text/javascript; charset=utf-8",
     label: "parser_module",
+    cacheControl: "no-cache",
   },
   "/contract-document-parser.worker.mjs": {
     pathKey: "parserWorkerPath",
     contentType: "text/javascript; charset=utf-8",
     label: "parser_worker",
+    cacheControl: "no-cache",
   },
   "/contract-document-ocr.mjs": {
     pathKey: "ocrModulePath",
     contentType: "text/javascript; charset=utf-8",
     label: "ocr_module",
+    cacheControl: "no-cache",
   },
 });
 const DOCUMENT_FILE_ROUTES = Object.freeze({
@@ -342,19 +345,40 @@ function resolveDocumentAssetRoute(pathname, context) {
   return null;
 }
 
-async function serveStaticFile(res, filePath, contentType) {
+async function serveStaticFile(req, res, filePath, contentType, cacheControl = "no-store") {
+  let info;
+  try {
+    info = await stat(filePath);
+  } catch {
+    throw new HttpError(404, "NOT_FOUND");
+  }
+  const cacheable = cacheControl !== "no-store";
+  const etag = cacheable
+    ? `W/"${info.size.toString(16)}-${Math.floor(info.mtimeMs).toString(16)}"`
+    : null;
+  if (etag && req.headers["if-none-match"] === etag) {
+    res.writeHead(304, {
+      ETag: etag,
+      "Cache-Control": cacheControl,
+      "X-Content-Type-Options": "nosniff",
+    });
+    res.end();
+    return;
+  }
   let body;
   try {
     body = await readFile(filePath);
   } catch {
     throw new HttpError(404, "NOT_FOUND");
   }
-  res.writeHead(200, {
+  const headers = {
     "Content-Type": contentType,
     "Content-Length": body.length,
-    "Cache-Control": "no-store",
+    "Cache-Control": cacheControl,
     "X-Content-Type-Options": "nosniff",
-  });
+  };
+  if (etag) headers.ETag = etag;
+  res.writeHead(200, headers);
   res.end(body);
 }
 
@@ -801,9 +825,11 @@ async function handleRequest(req, res, context) {
         throw new HttpError(405, "METHOD_NOT_ALLOWED");
       }
       await serveStaticFile(
+        req,
         res,
         context.paths[staticRoute.pathKey],
         staticRoute.contentType,
+        staticRoute.cacheControl,
       );
       status = 200;
       return;
@@ -819,9 +845,11 @@ async function handleRequest(req, res, context) {
         throw new HttpError(405, "METHOD_NOT_ALLOWED");
       }
       await serveStaticFile(
+        req,
         res,
         documentAssetRoute.filePath,
         documentAssetRoute.contentType,
+        "no-cache",
       );
       status = 200;
       return;

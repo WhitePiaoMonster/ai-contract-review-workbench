@@ -474,19 +474,10 @@
   }
 
   return {
-    REPORT_LABELS,
-    METHOD_LABELS,
-    DEFAULT_RELATED_CLAUSE_IDS,
-    DEFAULT_DISCLAIMER,
     isDbUsable,
     categoryLabel,
     listCategories,
-    getCategory,
     getCategoryDefaults,
-    defaultMethodLabel,
-    buildProcessSteps,
-    buildCitations,
-    buildChecklist,
     computePolicy,
     createGuidanceSession,
   };

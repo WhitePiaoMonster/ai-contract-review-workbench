@@ -6,23 +6,23 @@
 
 > **2026-11-19 交付更新**：独立指引页 POL-01、POL-02 已验收。当前本地包含 60 个文件和更新后的 00–05 Word/PDF。历史目录整理记录所述旧生成件为当时状态。详见[交付验收记录](资料文件/开发任务与验收记录/POL-02-DELIVERY-ACCEPTANCE.md)。
 
-这是“面试展示 + 受控试用”版本的项目总入口，面向 D 盘正式项目根目录。运行代码、测试、SDLC/验收资料和交付包按用途分在四个目录；作品集文档保留在 `AI合同审查工作台_面试作品集/`，根目录另保留本说明、交接文档和 Git/本地配置。
+这是“面试展示 + 受控试用”版本的项目总入口，面向 D 盘正式项目根目录。当前只保留最新一版的运行代码、测试、作品集源文件和必要资料；旧版本、历史交付包与生成文档已移到工作区外 `D:\Ai-workspace\_归档\AI合同审查工作台\`。
 
-## 四类目录
+## 目录
 
 | 目录 | 用途 | 主要入口 |
 |---|---|---|
 | `运行文件/` | 离线页面、本机服务、模型适配器、Skill 和脱敏制度库 | `双击启动.cmd`、`双击查看演示.cmd` |
-| `测试文件/` | 原 Node 工程测试与测试说明 | `测试说明.md`、`tests/` |
+| `测试文件/` | Node 工程测试与测试说明 | `测试说明.md`、`tests/` |
 | `资料文件/` | SDLC、开发任务与验收记录、参考资料、迁移工具 | `资料文件/README.md` |
-| `交付包/` | 面向交付对象的本地运行包（zip）与说明 | `交付包/README.md` |
+| `AI合同审查工作台_面试作品集/` | 01–05 Markdown 源文件、图片资源和文档构建脚本 | `README.md` |
 
-## 目录
+## 目录结构
 
 ```text
 AI合同审查工作台/
 ├─ 运行文件/
-│  ├─ demo/                离线页面、规则模块
+│  ├─ demo/                离线页面、规则模块、文档解析与 OCR
 │  ├─ tools/               本地服务、模型适配器、契约、CLI 与运行说明
 │  ├─ skills/              Agent 编排指令
 │  ├─ data/                脱敏制度库与生成脚本
@@ -30,7 +30,7 @@ AI合同审查工作台/
 │  ├─ 双击查看演示.cmd     直接打开离线主页面
 │  └─ start-local-review.ps1 / open-local-browser.ps1 / open-demo.ps1
 ├─ 测试文件/
-│  ├─ tests/               原 Node 工程测试
+│  ├─ tests/               Node 工程测试
 │  └─ 测试说明.md
 ├─ 资料文件/
 │  ├─ SDLC/                项目基线、意图、计划和审查记录
@@ -38,18 +38,19 @@ AI合同审查工作台/
 │  ├─ 参考资料/            参考截图与资料索引
 │  ├─ 整理工具/            migrate_local_extras.py
 │  └─ README.md            资料索引
-├─ 交付包/                 本地运行包（zip）与交付说明
 ├─ AI合同审查工作台_面试作品集/
-│  └─ README、01–05 文档、docs、assets
+│  ├─ README、01–05 文档
+│  ├─ assets/              架构图、工作流图、示例合同
+│  └─ docs/_build_docs.py  00–05 Word/PDF 构建脚本
+├─ Workflow-law_check-draft-5848/  原始扣子工作流导出
 ├─ HANDOFF.md
 ├─ .gitignore
-├─ .local/                 本地桥接脚本与验证 fixture，不入 Git
 └─ README.md
 ```
 
 原始 `Workflow-law_check-draft-5848/` 和 `公司制度/` 不移动、不改、不读，只在资料索引中指向。内部数据、PDF 和 zip 不进入 Git。
 
-运行代码统一存放在 `运行文件/`，测试代码在 `测试文件/`。旧版本和重复副本不在项目内，归档位置为 `D:\Ai-workspace\_归档\AI合同审查工作台\旧版本_2026-12-01`，仅在本机留存，不进入 Git 和交付包，说明见[归档 README](../_归档/AI合同审查工作台/旧版本_2026-12-01/README.md)。
+运行代码统一存放在 `运行文件/`，测试代码在 `测试文件/`。旧版本、历史交付包、生成文档和非必要资料都在工作区外 `D:\Ai-workspace\_归档\AI合同审查工作台\`：`旧版本_2026-12-01/` 保存阶段包、验证工作区和重复副本，`精简_20261202/` 保存历史交付包、00–05 生成文档、参考截图、旧 SDLC 稿和本机配置备份。归档仅在本机留存，不进入 Git。
 
 ## 双击使用
 
@@ -79,16 +80,17 @@ AI合同审查工作台/
 
 ## 测试
 
-原 86 项 Node 测试和独立 HTTP/浏览器 QA 已通过；本轮只改启动生命周期和入口文案，未重复全套。需要复核时，在项目根目录执行：
+当前 104 项 Node 测试在 2026-12-02 基线通过。需要复核时，在项目根目录执行：
 
 ```powershell
 node --check 运行文件/tools/local_contract_review_server.mjs
 node --check 运行文件/tools/deepseek_review_provider.mjs
-node --test --test-isolation=none 测试文件/tests/contract_review_local.test.mjs 测试文件/tests/contract_review_result.test.mjs 测试文件/tests/local_contract_review_server.test.mjs 测试文件/tests/contract_review_policy_integration.test.mjs
-git diff --check
+node --test 测试文件/tests/contract_review_local.test.mjs 测试文件/tests/contract_review_result.test.mjs 测试文件/tests/local_contract_review_server.test.mjs 测试文件/tests/contract_review_policy_integration.test.mjs
 ```
 
-Git clone 默认只含受版本控制的文本和虚构 fixture，不含 `运行文件/data/` 等本地数据；D 盘正式项目或按内部边界制作的本地交付包才包含脱敏制度库。缺数据时，集成测试按原断言走安全 404/缺失分支；有数据时验证制度库静态路由。两种布局都不伪造数据、不从其他目录复制内部数据。测试不调用真实 API、不安装依赖。
+如果本机 Node 支持测试隔离参数，也可加 `--test-isolation=none`；不支持时去掉该参数即可。
+
+Git clone 默认只含受版本控制的文本和虚构 fixture，不含 `运行文件/data/` 等本地数据；D 盘正式项目包含脱敏制度库。缺数据时，集成测试按原断言走安全 404/缺失分支；有数据时验证制度库静态路由。两种布局都不伪造数据、不从其他目录复制内部数据。测试不调用真实 API、不安装依赖。
 
 ## 迁移工具（仅缺本地数据的副本需要）
 
@@ -99,7 +101,7 @@ python 资料文件\整理工具\migrate_local_extras.py --root "D:\Ai-workspace
 python 资料文件\整理工具\migrate_local_extras.py --root "D:\Ai-workspace\AI合同审查工作台" --apply
 ```
 
-脚本只处理明确的额外映射：`data/` 整目录、三个 Tool 文件、`合同评审流程指引` Skill、旧 SDLC/根 TASK 剩余稿、示例合同、根参考截图和旧 zip。它不读取文件内容，不删除、不覆盖、不递归删除，不触碰 `.git`、`.local`、原始工作流和 PDF；所有源/目标严格限制在给定根目录内，目标已存在会在移动前拒绝。数据 hash 由 Codex 独立核验，脚本不打包、不上传、不改生成件。
+脚本只处理明确的额外映射：`data/` 整目录、三个 Tool 文件、`合同评审流程指引` Skill、旧 SDLC/根 TASK 剩余稿、示例合同、根参考截图和旧 zip。它不读取文件内容，不删除、不覆盖、不递归删除，不触碰 `.git`、工作区外归档、原始工作流和 PDF；所有源/目标严格限制在给定根目录内，目标已存在会在移动前拒绝。数据 hash 由 Codex 独立核验，脚本不打包、不上传、不改生成件。
 
 ## 文档索引
 
@@ -109,8 +111,8 @@ python 资料文件\整理工具\migrate_local_extras.py --root "D:\Ai-workspace
 - 开发交接：[`HANDOFF.md`](HANDOFF.md)；历史段保留原路径和原验证边界，不伪造重跑。
 - 面试作品集：[`AI合同审查工作台_面试作品集/README.md`](AI合同审查工作台_面试作品集/README.md)
 
-## 当前验证边界（2026-11-15）
+## 当前验证基线（2026-12-02）
 
-目录迁移已完成。Codex 独立验证原 86 项测试、HTTP/离线浏览器、390px、免责声明导出和 1,368 组规则对照；两个 .cmd 检查入口、实际无密钥启动、重复启动复用和离线打开命令通过。70 个原文件均保留对应位置，制度数据、旧 Word/PDF 和图片哈希保持不变；67 个 Markdown 相对链接检查通过。
+104 项 Node 测试全部通过。PDF 文字层提取改为 4 路并发，120 页合成基准从约 628ms 降到约 156ms；PDF.js、OCR 与解析模块改为 `no-cache` + ETag，重复加载走 304，不再重复传输大文件，策略页面与制度库仍保持 `no-store`。运行代码、测试、作品集源文件和资料目录保持精简后的布局。
 
-本轮未运行真实 API、未用鼠标在资源管理器双击、未实际等待超过90秒输入密钥；Ctrl+C 停止仍待人工体验回归。未运行扣子。Word/PDF 为旧生成件，缺 Pandoc/LibreOffice，尚未刷新；本轮不是 v1.0 最终验收。交付包与解压测试结果见资料文件/开发任务与验收记录/REORG-ACCEPTANCE.md。
+历史 86/104 项测试、浏览器 QA、真实 API 和交付包解压记录在 `资料文件/开发任务与验收记录/` 与工作区外 `_归档\AI合同审查工作台\` 中；这些是历史证据，不代表本次重新执行。

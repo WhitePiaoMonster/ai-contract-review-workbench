@@ -1598,9 +1598,12 @@ async function runPdfExtraction(value, options = {}) {
     }
 
     let totalLength = 0;
-    for (let pageNumber = 1; pageNumber <= pageCount; pageNumber += 1) {
+    let stopError = null;
+    let nextPageNumber = 1;
+    const extractPageText = async (pageNumber) => {
       let page;
       try {
+        if (stopError) throw stopError;
         if (ocrEnabled && (options.signal?.aborted || ocrTimedOut)) {
           throw abortError();
         }
@@ -1610,7 +1613,7 @@ async function runPdfExtraction(value, options = {}) {
           disableNormalization: false,
         });
         const pageText = layoutPdfTextItems(content?.items);
-        pageTexts.push(pageText);
+        pageTexts[pageNumber - 1] = pageText;
         if (!pageText.trim()) {
           noTextPages.push(pageNumber);
           if (ocrEnabled) {
@@ -1625,7 +1628,7 @@ async function runPdfExtraction(value, options = {}) {
             ocrPageNumbers.push(pageNumber);
           }
         } else {
-          totalLength += pageText.length + (pageTexts.length > 1 ? 2 : 0);
+          totalLength += pageText.length + (pageNumber > 1 ? 2 : 0);
           if (totalLength > MAX_CONTRACT_UTF16_UNITS) {
             fail(
               "CONTENT_TOO_LONG",
@@ -1639,7 +1642,30 @@ async function runPdfExtraction(value, options = {}) {
       } finally {
         cleanupPdfPage(page);
       }
+    };
+    const extractPageWorker = async () => {
+      while (!stopError) {
+        const pageNumber = nextPageNumber;
+        nextPageNumber += 1;
+        if (pageNumber > pageCount) return;
+        try {
+          await extractPageText(pageNumber);
+        } catch (error) {
+          if (!stopError) stopError = error;
+          throw error;
+        }
+      }
+    };
+    const pdfTextWorkerCount = Math.min(4, pageCount);
+    try {
+      await Promise.all(
+        Array.from({ length: pdfTextWorkerCount }, () => extractPageWorker()),
+      );
+    } catch (error) {
+      throw stopError || error;
     }
+    noTextPages.sort((a, b) => a - b);
+    ocrPageNumbers.sort((a, b) => a - b);
 
     // 扫描页只保存了页号；现在按页依次渲染并识别，上一页 bytes 在识别后立即释放。
     // loadingTask 保持存活到最后一页 OCR 完成，最终在本函数的 finally 销毁。
