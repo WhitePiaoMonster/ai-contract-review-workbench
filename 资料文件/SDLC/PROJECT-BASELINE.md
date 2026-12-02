@@ -8,7 +8,7 @@
 读者：产品负责人、Codex（审查/验收）、执行者（DeepSeek）、面试评审者。
 回答的问题：项目现在是什么、第一版交付什么、哪些能力可用/受限/未实现、以什么里程碑和六阶段推进。
 
-本文是全项目总入口。当前事实和边界看本文；为什么做、为谁做看 [intent.md](intent.md)；剩余顺序、依赖和关卡看 [plan.md](plan.md)。任务单与 [HANDOFF.md](../../HANDOFF.md) 是验收证据，历史文档不自动等于现行事实。方法来源参考 [Anthropic The AI-native SDLC playbook](https://claude.com/resources/articles/the-ai-native-sdlc-playbook)，只借用六阶段组织方式，不声称该文对本项目提出具体要求。
+本文是全项目总入口。当前事实和边界看本文；为什么做、为谁做看 [intent.md](intent.md)；剩余顺序、依赖和关卡看 [plan.md](plan.md)。任务单与 [HANDOFF.md](../HANDOFF.md) 是验收证据，历史文档不自动等于现行事实。方法来源参考 [Anthropic The AI-native SDLC playbook](https://claude.com/resources/articles/the-ai-native-sdlc-playbook)，只借用六阶段组织方式，不声称该文对本项目提出具体要求。
 
 ## 1. 第一版结论与两版边界
 
@@ -77,7 +77,7 @@
 | Build | 已实现什么、变更如何验收 | 本文第 4 节、[P1-1 任务与验收记录](../开发任务与验收记录/TASK-P1-1.md) | P0/P1 已实现并验收；不重新派作开发待办。 |
 | Test | 工程、模型质量、受控体验分别如何判定 | [plan.md](plan.md) 第 3 节 | 工程有历史证据；模型质量与受控试用尚未执行。 |
 | Deploy | 交付包、GitHub、zip/SHA 与回退 | [plan.md](plan.md) 第 4、6 节 | 未标记 v1.0；本地 zip 51 文件；已验收代码基线 098b557。 |
-| Maintain | 谁维护、问题如何反馈、版本如何记录 | [plan.md](plan.md)、[HANDOFF.md](../../HANDOFF.md) | 维护材料待同步；无 SLA，不承诺持续法规更新。 |
+| Maintain | 谁维护、问题如何反馈、版本如何记录 | [plan.md](plan.md)、[HANDOFF.md](../HANDOFF.md) | 维护材料待同步；无 SLA，不承诺持续法规更新。 |
 
 ### 文档状态（以 D 盘主项目为准，不把旧稿当冻结规格）
 

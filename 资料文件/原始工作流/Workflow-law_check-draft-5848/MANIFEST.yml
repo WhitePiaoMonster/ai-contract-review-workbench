@@ -1,0 +1,11 @@
+type: Workflow
+version: 1.0.0
+main:
+    id: 7670429397480259584
+    name: law_check
+    desc: 合同问题初筛、旧法引用初筛、合作方企业信息查询与飞书报告
+    icon: FileBizType.BIZ_BOT_WORKFLOW/3828923980060148_1785469532382986737_VJgdn8Gp67.png
+    version: ""
+    flowMode: 0
+    commitId: ""
+sub: []

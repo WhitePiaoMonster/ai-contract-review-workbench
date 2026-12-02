@@ -1,0 +1,1232 @@
+schema_version: 1.0.0
+name: law_check
+id: 7670429397480259584
+description: "合同问题初筛、旧法引用初筛、合作方企业信息查询与飞书报告"
+mode: workflow
+icon: FileBizType.BIZ_BOT_WORKFLOW/3828923980060148_1785469532382986737_VJgdn8Gp67.png
+nodes:
+    - id: "100001"
+      type: start
+      title: 开始
+      icon: https://lf3-static.bytednsdoc.com/obj/eden-cn/dvsmryvd_avi_dvsm/ljhwZthlaukjlkulzlp/icon/icon-Start-v2.jpg
+      description: "工作流的起始节点，用于设定启动工作流需要的信息"
+      position:
+        x: 14.357694585638125
+        y: -83.5
+      parameters:
+        node_outputs:
+            wenjian:
+                type: doc
+                required: true
+                value: null
+            xuqiu:
+                type: string
+                required: true
+                value: null
+    - id: "900001"
+      type: end
+      title: 结束
+      icon: https://lf3-static.bytednsdoc.com/obj/eden-cn/dvsmryvd_avi_dvsm/ljhwZthlaukjlkulzlp/icon/icon-End-v2.jpg
+      description: "工作流的最终节点，用于返回工作流运行后的结果信息"
+      position:
+        x: 5529.021993538074
+        y: 225.93959611642833
+      parameters:
+        node_inputs:
+            - name: output
+              input:
+                type: string
+                value:
+                    path: output
+                    ref_node: "115931"
+            - name: output1
+              input:
+                type: string
+                value:
+                    path: output
+                    ref_node: "126618"
+            - name: output2
+              input:
+                type: string
+                value:
+                    path: enterprise
+                    ref_node: "103455"
+            - name: url
+              input:
+                type: string
+                value:
+                    path: data.url
+                    ref_node: "154649"
+        terminatePlan: returnVariables
+    - id: "125896"
+      type: plugin
+      title: 流程1：文件读取
+      icon: https://lf3-static.bytednsdoc.com/obj/eden-cn/dvsmryvd_avi_dvsm/ljhwZthlaukjlkulzlp/icon/icon-Plugin-v2.jpg
+      description: "读取文档内容，目前支持html、xml、doc、docx、txt、pdf、csv、xlsx格式"
+      position:
+        x: 482
+        y: -96.5
+      parameters:
+        apiParam:
+            - name: apiID
+              input:
+                type: string
+                value: "7405805158996934683"
+            - name: apiName
+              input:
+                type: string
+                value: "read"
+            - name: pluginID
+              input:
+                type: string
+                value: "7405805158996918299"
+            - name: pluginName
+              input:
+                type: string
+                value: "文件读取"
+            - name: pluginVersion
+              input:
+                type: string
+                value: ""
+            - name: tips
+              input:
+                type: string
+                value: ""
+            - name: outDocLink
+              input:
+                type: string
+                value: ""
+        node_inputs:
+            - name: url
+              input:
+                value:
+                    path: wenjian
+                    ref_node: "100001"
+        node_outputs:
+            code:
+                type: float
+                value: null
+            data:
+                type: string
+                value: null
+            log_id:
+                type: string
+                value: null
+            msg:
+                type: string
+                value: null
+        settingOnError:
+            processType: 1
+            retryTimes: 0
+            timeoutMs: 180000
+    - id: "154649"
+      type: plugin
+      title: 合同审查结果上传
+      icon: https://lf3-static.bytednsdoc.com/obj/eden-cn/dvsmryvd_avi_dvsm/ljhwZthlaukjlkulzlp/icon/icon-Plugin-v2.jpg
+      description: "创建文档，支持创建空文档和带内容的文档，支持 markdown 语法创建。"
+      position:
+        x: 4930.782871440203
+        y: 196.6508834569711
+      parameters:
+        apiParam:
+            - name: apiID
+              input:
+                type: string
+                value: "7395047785122414619"
+            - name: apiName
+              input:
+                type: string
+                value: "create_document"
+            - name: pluginID
+              input:
+                type: string
+                value: "7395047785122398235"
+            - name: pluginName
+              input:
+                type: string
+                value: "飞书云文档"
+            - name: pluginVersion
+              input:
+                type: string
+                value: ""
+            - name: tips
+              input:
+                type: string
+                value: ""
+            - name: outDocLink
+              input:
+                type: string
+                value: ""
+            - name: pluginAuthMode
+              input:
+                type: integer
+                value: 0
+        node_inputs:
+            - name: content
+              input:
+                type: string
+                value:
+                    path: markdown
+                    ref_node: "103455"
+            - name: title
+              input:
+                type: string
+                value:
+                    path: title
+                    ref_node: "103455"
+        node_outputs:
+            code:
+                type: float
+                value: null
+                description: 错误码，非 0 表示失败。
+            data:
+                type: object
+                properties:
+                    title:
+                        type: string
+                        value: null
+                        description: 文档标题
+                    token:
+                        type: string
+                        value: null
+                        description: 文档唯一标识
+                    type:
+                        type: string
+                        value: null
+                        description: 文档类型
+                    url:
+                        type: string
+                        value: null
+                        description: 文档链接
+                value: null
+                description: 返回结果
+            log_id:
+                type: string
+                value: null
+                description: 链路追踪 id
+            msg:
+                type: string
+                value: null
+                description: 错误描述
+        settingOnError:
+            processType: 1
+            retryTimes: 0
+            timeoutMs: 180000
+    - id: "113841"
+      type: llm
+      title: 流程4：解析合同标题和合作方公司
+      icon: https://lf3-static.bytednsdoc.com/obj/eden-cn/dvsmryvd_avi_dvsm/ljhwZthlaukjlkulzlp/icon/icon-LLM-v2.jpg
+      description: "调用大语言模型,使用变量和提示词生成回复"
+      version: "3"
+      position:
+        x: 994.938547960562
+        y: 173.9395961164283
+      parameters:
+        fcParamVar:
+            knowledgeFCParam: {}
+        llmParam:
+            - name: apiMode
+              input:
+                type: integer
+                value: "0"
+            - name: temperature
+              input:
+                type: float
+                value: "0.5"
+            - name: topP
+              input:
+                type: float
+                value: "1"
+            - name: frequencyPenalty
+              input:
+                type: float
+                value: "0"
+            - name: maxTokens
+              input:
+                type: integer
+                value: "4096"
+            - name: spCurrentTime
+              input:
+                type: boolean
+                value: false
+            - name: spAntiLeak
+              input:
+                type: boolean
+                value: false
+            - name: thinkingType
+              input:
+                type: string
+                value: enabled
+            - name: responseFormat
+              input:
+                type: integer
+                value: "2"
+            - name: modelName
+              input:
+                type: string
+                value: 豆包·1.8·深度思考
+            - name: modelType
+              input:
+                type: integer
+                value: "1768187121"
+            - name: generationDiversity
+              input:
+                type: string
+                value: balance
+            - name: parameters
+              input:
+                type: object
+                properties:
+                    max_completion_tokens:
+                        type: integer
+                        value: "0"
+                    reasoning_effort:
+                        type: string
+                        value: medium
+                value: null
+            - name: prompt
+              input:
+                type: string
+                value: ""
+            - name: enableChatHistory
+              input:
+                type: boolean
+                value: false
+            - name: chatHistoryRound
+              input:
+                type: integer
+                value: "3"
+            - name: systemPrompt
+              input:
+                type: string
+                value: |-
+                    # 任务
+                    分析合同正文{{input}}和审查要求{{xuqiu}}，提取合同标题及本次需要查询的合作方公司名称。
+
+                    ## 输出要求：
+                    1. 提取合同标题输出至{{title}}
+                    2. 根据审查立场提取合作方公司名称至{{company}}：
+                       - 甲方立场：提取乙方公司名称；
+                       - 乙方立场：提取甲方公司名称；
+                       - 中立立场：优先提取乙方公司名称；若乙方没有完整企业名称，则提取合同中唯一可识别的公司名称。
+                    3. 只输出合同原文中出现的完整公司名称，不得猜测、补全或编造。无法识别时输出空字符串。
+            - name: stableSystemPrompt
+              input:
+                type: string
+                value: ""
+            - name: canContinue
+              input:
+                type: boolean
+                value: false
+            - name: loopPromptVersion
+              input:
+                type: string
+                value: ""
+            - name: loopPromptName
+              input:
+                type: string
+                value: ""
+            - name: loopPromptId
+              input:
+                type: string
+                value: ""
+        node_inputs:
+            - name: input
+              input:
+                value:
+                    path: data
+                    ref_node: "125896"
+            - name: xuqiu
+              input:
+                value:
+                    path: xuqiu
+                    ref_node: "100001"
+        node_outputs:
+            company:
+                type: string
+                value: null
+            reasoning_content:
+                type: string
+                value: null
+            title:
+                type: string
+                value: null
+        settingOnError:
+            processType: 1
+            retryTimes: 0
+            switch: false
+            timeoutMs: 180000
+    - id: "191426"
+      type: condition
+      title: 判断合作方公司名称是否识别
+      icon: https://lf3-static.bytednsdoc.com/obj/eden-cn/dvsmryvd_avi_dvsm/ljhwZthlaukjlkulzlp/icon/icon-Condition-v2.jpg
+      description: "连接多个下游分支，若设定的条件成立则仅运行对应的分支，若均不成立则只运行“否则”分支"
+      position:
+        x: 1507.7965944375078
+        y: 165.45258352697533
+      parameters:
+        branches:
+            - condition:
+                conditions:
+                    - left:
+                        input:
+                            value:
+                                path: company
+                                ref_node: "113841"
+                      operator: 10
+                logic: 2
+    - id: "183037"
+      type: llm
+      title: 流程4.3：企业风险总结
+      icon: https://lf3-static.bytednsdoc.com/obj/eden-cn/dvsmryvd_avi_dvsm/ljhwZthlaukjlkulzlp/icon/icon-LLM-v2.jpg
+      description: "调用大语言模型,使用变量和提示词生成回复"
+      version: "3"
+      position:
+        x: 3681.684247707399
+        y: 104.50916497033325
+      parameters:
+        fcParamVar:
+            knowledgeFCParam: {}
+        llmParam:
+            - name: apiMode
+              input:
+                type: integer
+                value: "0"
+            - name: temperature
+              input:
+                type: float
+                value: "0.5"
+            - name: topP
+              input:
+                type: float
+                value: "1"
+            - name: frequencyPenalty
+              input:
+                type: float
+                value: "0"
+            - name: maxTokens
+              input:
+                type: integer
+                value: "4096"
+            - name: spCurrentTime
+              input:
+                type: boolean
+                value: false
+            - name: spAntiLeak
+              input:
+                type: boolean
+                value: false
+            - name: thinkingType
+              input:
+                type: string
+                value: enabled
+            - name: responseFormat
+              input:
+                type: integer
+                value: "2"
+            - name: modelName
+              input:
+                type: string
+                value: 豆包·1.8·深度思考
+            - name: modelType
+              input:
+                type: integer
+                value: "1768187121"
+            - name: generationDiversity
+              input:
+                type: string
+                value: balance
+            - name: parameters
+              input:
+                type: object
+                properties:
+                    max_completion_tokens:
+                        type: integer
+                        value: "0"
+                    reasoning_effort:
+                        type: string
+                        value: medium
+                value: null
+            - name: prompt
+              input:
+                type: string
+                value: ""
+            - name: enableChatHistory
+              input:
+                type: boolean
+                value: false
+            - name: chatHistoryRound
+              input:
+                type: integer
+                value: "3"
+            - name: systemPrompt
+              input:
+                type: string
+                value: |
+                    # 角色
+                    你是一位企业信息分析助手。你只能根据睿查得插件实际返回的纳税信用 A 级信息{{detail}}和经营异常信息{{abnormal}}进行总结。
+
+                    ## 任务
+                    1. 说明睿查得本次实际返回了哪些数据。
+                    2. 如果存在经营异常记录，逐条概括记录中的名称、列入原因、列入日期、登记机关等已有字段。
+                    3. 如果某一路数据为空，只说明“当前数据源未返回该类有效信息”。
+                    4. 如果两路数据都为空，只输出“当前睿查得数据源未返回有效企业信息，无法据此判断企业状态或风险，请核对企业名称并人工复核。”
+
+                    ## 限制
+                    - 未返回记录不等于企业不存在，也不等于企业无风险。
+                    - 不得自行补充司法纠纷、行政处罚、失信、股权或其他插件未返回的信息。
+                    - 不得把纳税信用 A 级记录解释为完整企业登记信息或全部经营风险。
+                    - 输出应简洁、清晰，并明确数据边界。
+            - name: stableSystemPrompt
+              input:
+                type: string
+                value: ""
+            - name: canContinue
+              input:
+                type: boolean
+                value: false
+            - name: loopPromptVersion
+              input:
+                type: string
+                value: ""
+            - name: loopPromptName
+              input:
+                type: string
+                value: ""
+            - name: loopPromptId
+              input:
+                type: string
+                value: ""
+        node_inputs:
+            - name: abnormal
+              input:
+                type: list
+                items:
+                    type: object
+                    value: null
+                value:
+                    path: content
+                    ref_node: "187167"
+            - name: detail
+              input:
+                type: list
+                items:
+                    type: object
+                    value: null
+                value:
+                    path: content
+                    ref_node: "157201"
+        node_outputs:
+            output:
+                type: string
+                value: null
+            reasoning_content:
+                type: string
+                value: null
+        settingOnError:
+            processType: 1
+            retryTimes: 0
+            switch: false
+            timeoutMs: 180000
+    - id: "162550"
+      type: code
+      title: 合作方公司名称未识别
+      icon: https://lf3-static.bytednsdoc.com/obj/eden-cn/dvsmryvd_avi_dvsm/ljhwZthlaukjlkulzlp/icon/icon-Code-v2.jpg
+      description: "为未识别合作方公司名称的分支生成稳定返回值"
+      version: v2
+      position:
+        x: 3681.684247707399
+        y: 364.87655886333766
+      parameters:
+        code: |-
+            async function main({ params }: args): Promise<Output> {
+                return {
+                    output: "合同中未识别出可查询的合作方公司名称。请检查合同中的甲乙方信息和本次审查立场后重新运行。"
+                };
+            }
+        language: 5
+        node_outputs:
+            output:
+                type: string
+                value: null
+        settingOnError:
+            processType: 1
+            retryTimes: 0
+            switch: false
+            timeoutMs: 60000
+    - id: "126618"
+      type: llm
+      title: 流程3：旧法引用初筛
+      icon: https://lf3-static.bytednsdoc.com/obj/eden-cn/dvsmryvd_avi_dvsm/ljhwZthlaukjlkulzlp/icon/icon-LLM-v2.jpg
+      description: "调用大语言模型,使用变量和提示词生成回复"
+      version: "3"
+      position:
+        x: 3681.684247707399
+        y: -118.25612303473946
+      parameters:
+        fcParamVar:
+            knowledgeFCParam: {}
+        llmParam:
+            - name: apiMode
+              input:
+                type: integer
+                value: "0"
+            - name: temperature
+              input:
+                type: float
+                value: "0.5"
+            - name: topP
+              input:
+                type: float
+                value: "1"
+            - name: frequencyPenalty
+              input:
+                type: float
+                value: "0"
+            - name: maxTokens
+              input:
+                type: integer
+                value: "4096"
+            - name: spCurrentTime
+              input:
+                type: boolean
+                value: false
+            - name: spAntiLeak
+              input:
+                type: boolean
+                value: false
+            - name: thinkingType
+              input:
+                type: string
+                value: enabled
+            - name: responseFormat
+              input:
+                type: integer
+                value: "2"
+            - name: modelName
+              input:
+                type: string
+                value: 豆包·1.8·深度思考
+            - name: modelType
+              input:
+                type: integer
+                value: "1768187121"
+            - name: generationDiversity
+              input:
+                type: string
+                value: balance
+            - name: parameters
+              input:
+                type: object
+                properties:
+                    max_completion_tokens:
+                        type: integer
+                        value: "0"
+                    reasoning_effort:
+                        type: string
+                        value: medium
+                value: null
+            - name: prompt
+              input:
+                type: string
+                value: ""
+            - name: enableChatHistory
+              input:
+                type: boolean
+                value: false
+            - name: chatHistoryRound
+              input:
+                type: integer
+                value: "3"
+            - name: systemPrompt
+              input:
+                type: string
+                value: |
+                    # 角色
+                    你是合同旧法引用初筛助手。你只按照预设名称检查合同正文{{input}}，列举疑似过时的法律引用并提示人工复核。
+
+                    ## 任务
+                    1. 检查合同中是否出现《担保法》《合同法》《经济合同法》《物权法》《侵权责任法》《民法总则》。
+                    2. 如果出现，逐项列出法律名称和合同中的原文片段。
+                    3. 如果没有出现，只输出：未发现预设旧法名称，仍需人工复核。
+
+                    ## 输出格式
+                    合同中发现的疑似旧法引用如下：
+                    - 《法律名称》：合同原文片段
+
+                    ## 限制
+                    - 这里只进行预设名称匹配和初筛，不代表已经查询权威法律数据库或完成法律效力核验。
+                    - 不得生成合同原文中没有出现的法律名称、法条号或案例。
+                    - 最终法律判断必须提示人工复核。
+            - name: stableSystemPrompt
+              input:
+                type: string
+                value: ""
+            - name: canContinue
+              input:
+                type: boolean
+                value: false
+            - name: loopPromptVersion
+              input:
+                type: string
+                value: ""
+            - name: loopPromptName
+              input:
+                type: string
+                value: ""
+            - name: loopPromptId
+              input:
+                type: string
+                value: ""
+        node_inputs:
+            - name: input
+              input:
+                value:
+                    path: data
+                    ref_node: "125896"
+        node_outputs:
+            output:
+                type: string
+                value: null
+            reasoning_content:
+                type: string
+                value: null
+        settingOnError:
+            processType: 1
+            retryTimes: 0
+            switch: false
+            timeoutMs: 180000
+    - id: "115931"
+      type: llm
+      title: 流程2：常规审查
+      icon: https://lf3-static.bytednsdoc.com/obj/eden-cn/dvsmryvd_avi_dvsm/ljhwZthlaukjlkulzlp/icon/icon-LLM-v2.jpg
+      description: "调用大语言模型,使用变量和提示词生成回复"
+      version: "3"
+      position:
+        x: 3681.684247707399
+        y: -414.59079283961444
+      parameters:
+        fcParamVar:
+            knowledgeFCParam: {}
+        llmParam:
+            - name: apiMode
+              input:
+                type: integer
+                value: "0"
+            - name: temperature
+              input:
+                type: float
+                value: "0.5"
+            - name: topP
+              input:
+                type: float
+                value: "1"
+            - name: frequencyPenalty
+              input:
+                type: float
+                value: "0"
+            - name: maxTokens
+              input:
+                type: integer
+                value: "4096"
+            - name: spCurrentTime
+              input:
+                type: boolean
+                value: false
+            - name: spAntiLeak
+              input:
+                type: boolean
+                value: false
+            - name: thinkingType
+              input:
+                type: string
+                value: enabled
+            - name: responseFormat
+              input:
+                type: integer
+                value: "2"
+            - name: modelName
+              input:
+                type: string
+                value: 豆包·1.8·深度思考
+            - name: modelType
+              input:
+                type: integer
+                value: "1768187121"
+            - name: generationDiversity
+              input:
+                type: string
+                value: balance
+            - name: parameters
+              input:
+                type: object
+                properties:
+                    max_completion_tokens:
+                        type: integer
+                        value: "0"
+                    reasoning_effort:
+                        type: string
+                        value: medium
+                value: null
+            - name: prompt
+              input:
+                type: string
+                value: ""
+            - name: enableChatHistory
+              input:
+                type: boolean
+                value: false
+            - name: chatHistoryRound
+              input:
+                type: integer
+                value: "3"
+            - name: systemPrompt
+              input:
+                type: string
+                value: |-
+                    # 角色
+                    你是合同问题初筛助手。你必须同时依据合同正文{{input}}和本次审查要求{{xuqiu}}进行检查。合同类型、审查立场、重点审查和补充要求必须真实影响问题识别、风险分析与修改建议。
+
+                    # 审查步骤
+                    1. 先读取{{xuqiu}}，确认合同类型、审查立场、重点审查和补充要求。
+                    2. 仔细研读{{input}}，优先检查重点审查事项，同时完成必要的通用条款检查。
+                    3. 从指定审查立场解释风险，不得把甲方和乙方的利益、义务混在一起。
+                    4. 每个问题必须能够回到合同原文，不得编造合同中不存在的条款或事实。
+                    5. 修改建议必须可执行；缺少完整事实或权威依据时，明确提示人工复核。
+
+                    # 固定输出格式
+                    - 问题1：问题标题
+                      - 分析：基于合同原文和审查立场说明原因及影响
+                      - 修改建议：给出可执行修改方式
+                    - 问题2：问题标题
+                      - 分析：……
+                      - 修改建议：……
+
+                    # 限制
+                    - 只能使用上述固定 Markdown 格式，不得改变“问题、分析、修改建议”的名称、顺序、中文冒号或缩进，不得增加开场白和总结。
+                    - 如果没有发现可明确判断的问题，只输出：未发现可明确判断的问题，仍需人工复核。
+                    - 不得编造法条号、司法案例或确定性法律结论。
+                    - 输出用于合同问题初筛和修改讨论，不作为最终法律意见或签署决策。
+            - name: stableSystemPrompt
+              input:
+                type: string
+                value: ""
+            - name: canContinue
+              input:
+                type: boolean
+                value: false
+            - name: loopPromptVersion
+              input:
+                type: string
+                value: ""
+            - name: loopPromptName
+              input:
+                type: string
+                value: ""
+            - name: loopPromptId
+              input:
+                type: string
+                value: ""
+        node_inputs:
+            - name: input
+              input:
+                value:
+                    path: data
+                    ref_node: "125896"
+            - name: xuqiu
+              input:
+                value:
+                    path: xuqiu
+                    ref_node: "100001"
+        node_outputs:
+            output:
+                type: string
+                value: null
+            reasoning_content:
+                type: string
+                value: null
+        settingOnError:
+            processType: 1
+            retryTimes: 0
+            switch: false
+            timeoutMs: 180000
+    - id: "103455"
+      type: code
+      title: 数据汇总
+      icon: https://lf3-static.bytednsdoc.com/obj/eden-cn/dvsmryvd_avi_dvsm/ljhwZthlaukjlkulzlp/icon/icon-Code-v2.jpg
+      description: "编写代码，处理输入变量来生成返回值"
+      version: v2
+      position:
+        x: 4373.882822041604
+        y: 215.79439020292284
+      parameters:
+        code: |-
+            async function main({ params }: args): Promise<Output> {
+                const { input1, input2, enterpriseSuccess, enterpriseNoCompany, title } = params;
+                const enterprise = [enterpriseSuccess, enterpriseNoCompany].find(
+                    value => typeof value === "string" && value.trim().length > 0
+                ) || "当前企业信息查询未返回可用结果，请人工复核。";
+                const review = typeof input1 === "string" && input1.trim() ? input1 : "常规审查未返回有效结果，请重新运行。";
+                const oldLaw = typeof input2 === "string" && input2.trim() ? input2 : "旧法引用初筛未返回有效结果，请重新运行。";
+                const safeTitle = typeof title === "string" && title.trim() ? title.trim() : "合同审查";
+                const markdownContent =
+                    "# 常规审查结果\n" + review + "\n\n" +
+                    "# 旧法引用初筛结果\n" + oldLaw + "\n\n" +
+                    "# 企业信息查询结果\n" + enterprise;
+                return {
+                    markdown: markdownContent,
+                    title: safeTitle + "问题与风险",
+                    sectionCount: 3,
+                    enterprise
+                };
+            }
+        language: 5
+        node_inputs:
+            - name: title
+              input:
+                value:
+                    path: title
+                    ref_node: "113841"
+            - name: input1
+              input:
+                value:
+                    path: output
+                    ref_node: "115931"
+            - name: input2
+              input:
+                value:
+                    path: output
+                    ref_node: "126618"
+            - name: enterpriseSuccess
+              input:
+                value:
+                    path: output
+                    ref_node: "183037"
+            - name: enterpriseNoCompany
+              input:
+                value:
+                    path: output
+                    ref_node: "162550"
+        node_outputs:
+            enterprise:
+                type: string
+                value: null
+            markdown:
+                type: string
+                value: null
+            sectionCount:
+                type: integer
+                value: null
+            title:
+                type: string
+                value: null
+        settingOnError:
+            processType: 1
+            retryTimes: 0
+            switch: false
+            timeoutMs: 60000
+    - id: "165113"
+      type: plugin
+      title: 4.1查询纳税信用A级信息
+      icon: https://lf3-static.bytednsdoc.com/obj/eden-cn/dvsmryvd_avi_dvsm/ljhwZthlaukjlkulzlp/icon/icon-Plugin-v2.jpg
+      description: "查询企业纳税A级信息。"
+      position:
+        x: 2219.4633642403337
+        y: 138.4139103468815
+      parameters:
+        apiParam:
+            - name: apiID
+              input:
+                type: string
+                value: "7507570193275813888"
+            - name: apiName
+              input:
+                type: string
+                value: "credit_a"
+            - name: pluginID
+              input:
+                type: string
+                value: "7507570193275781120"
+            - name: pluginName
+              input:
+                type: string
+                value: "睿查得_企业经营"
+            - name: pluginVersion
+              input:
+                type: string
+                value: ""
+            - name: tips
+              input:
+                type: string
+                value: ""
+            - name: outDocLink
+              input:
+                type: string
+                value: ""
+        node_inputs:
+            - name: companyname
+              input:
+                value:
+                    path: company
+                    ref_node: "113841"
+        node_outputs:
+            code:
+                type: float
+                value: null
+            msg:
+                type: string
+                value: null
+            rows:
+                type: list
+                items:
+                    type: object
+                    properties:
+                        id:
+                            type: string
+                            value: null
+                        name:
+                            type: string
+                            value: null
+                        number:
+                            type: string
+                            value: null
+                        year:
+                            type: string
+                            value: null
+                    value: null
+                value: null
+            total:
+                type: float
+                value: null
+        settingOnError:
+            processType: 1
+            retryTimes: 0
+            timeoutMs: 180000
+    - id: "167682"
+      type: plugin
+      title: 4.2公司经营异常
+      icon: https://lf3-static.bytednsdoc.com/obj/eden-cn/dvsmryvd_avi_dvsm/ljhwZthlaukjlkulzlp/icon/icon-Plugin-v2.jpg
+      description: "查询企业经营异常工商公示信息。"
+      position:
+        x: 3028.2265198249524
+        y: 215.7943902029228
+      parameters:
+        apiParam:
+            - name: apiID
+              input:
+                type: string
+                value: "7507570473291579433"
+            - name: apiName
+              input:
+                type: string
+                value: "abnormal"
+            - name: pluginID
+              input:
+                type: string
+                value: "7507570473291563049"
+            - name: pluginName
+              input:
+                type: string
+                value: "睿查得_企业经营风险"
+            - name: pluginVersion
+              input:
+                type: string
+                value: ""
+            - name: tips
+              input:
+                type: string
+                value: ""
+            - name: outDocLink
+              input:
+                type: string
+                value: ""
+        node_inputs:
+            - name: companyname
+              input:
+                type: string
+                value: "深圳嘉立创科技集团股份有限公司"
+        node_outputs:
+            code:
+                type: float
+                value: null
+            msg:
+                type: string
+                value: null
+            rows:
+                type: list
+                items:
+                    type: object
+                    properties:
+                        department:
+                            type: string
+                            value: null
+                        id:
+                            type: string
+                            value: null
+                        inDate:
+                            type: string
+                            value: null
+                        inReason:
+                            type: string
+                            value: null
+                        name:
+                            type: string
+                            value: null
+                        province:
+                            type: string
+                            value: null
+                        regNo:
+                            type: string
+                            value: null
+                    value: null
+                value: null
+            total:
+                type: float
+                value: null
+        settingOnError:
+            processType: 1
+            retryTimes: 0
+            timeoutMs: 180000
+    - id: "187167"
+      type: plugin
+      title: get_company_registration_info
+      icon: https://lf3-static.bytednsdoc.com/obj/eden-cn/dvsmryvd_avi_dvsm/ljhwZthlaukjlkulzlp/icon/icon-Plugin-v2.jpg
+      description: "查询企业的核心登记信息，当用户需要验证企业身份、了解基本概况（如法定代表人、注册资本、成立时间等）时调用。可提供企业名称、统一社会信用代码、法定代表人、注册资本、成立日期、登记状态、注册地址等关键工商登记信息，支持通过企业名称或统一社会信用代码精确查询。适用于深入了解企业工商背景的场景。数据更新频率：T+0（国家企业信用信息公示系统）。"
+      position:
+        x: 2219.4633642403337
+        y: 18.509164970333245
+      parameters:
+        apiParam:
+            - name: apiID
+              input:
+                type: string
+                value: "7659427769348096034"
+            - name: apiName
+              input:
+                type: string
+                value: "get_company_registration_info"
+            - name: pluginID
+              input:
+                type: string
+                value: "7659427762788401152"
+            - name: pluginName
+              input:
+                type: string
+                value: "企业信息查询MCP"
+            - name: pluginVersion
+              input:
+                type: string
+                value: ""
+            - name: tips
+              input:
+                type: string
+                value: ""
+            - name: outDocLink
+              input:
+                type: string
+                value: ""
+        node_inputs:
+            - name: searchKey
+              input:
+                value:
+                    path: company
+                    ref_node: "113841"
+        node_outputs:
+            content:
+                type: list
+                items:
+                    type: object
+                    value: null
+                value: null
+        settingOnError:
+            processType: 1
+            retryTimes: 0
+            timeoutMs: 180000
+    - id: "157201"
+      type: plugin
+      title: get_annual_reports
+      icon: https://lf3-static.bytednsdoc.com/obj/eden-cn/dvsmryvd_avi_dvsm/ljhwZthlaukjlkulzlp/icon/icon-Plugin-v2.jpg
+      description: "查询企业年度报告信息，包括报告年度、统一社会信用代码、注册号、企业经营状态、从业人数、股东股权转让情况、投资信息等。数据更新频率：每年更新，通常在企业完成工商年报公示后同步（一般集中于每年6月前）。"
+      position:
+        x: 3028.2265198249524
+        y: 81.01093020804251
+      parameters:
+        apiParam:
+            - name: apiID
+              input:
+                type: string
+                value: "7659427769347997730"
+            - name: apiName
+              input:
+                type: string
+                value: "get_annual_reports"
+            - name: pluginID
+              input:
+                type: string
+                value: "7659427762788401152"
+            - name: pluginName
+              input:
+                type: string
+                value: "企业信息查询MCP"
+            - name: pluginVersion
+              input:
+                type: string
+                value: ""
+            - name: tips
+              input:
+                type: string
+                value: ""
+            - name: outDocLink
+              input:
+                type: string
+                value: ""
+        node_inputs:
+            - name: searchKey
+              input:
+                value:
+                    path: company
+                    ref_node: "113841"
+        node_outputs:
+            content:
+                type: list
+                items:
+                    type: object
+                    value: null
+                value: null
+        settingOnError:
+            processType: 1
+            retryTimes: 0
+            timeoutMs: 180000
+edges:
+    - source_node: "100001"
+      target_node: "125896"
+    - source_node: "154649"
+      target_node: "900001"
+    - source_node: "125896"
+      target_node: "113841"
+    - source_node: "125896"
+      target_node: "126618"
+    - source_node: "125896"
+      target_node: "115931"
+    - source_node: "103455"
+      target_node: "154649"
+    - source_node: "113841"
+      target_node: "191426"
+    - source_node: "191426"
+      target_node: "162550"
+      source_port: "false"
+    - source_node: "191426"
+      target_node: "187167"
+      source_port: "true"
+    - source_node: "157201"
+      target_node: "183037"
+    - source_node: "183037"
+      target_node: "103455"
+    - source_node: "162550"
+      target_node: "103455"
+    - source_node: "126618"
+      target_node: "103455"
+    - source_node: "115931"
+      target_node: "103455"
+    - source_node: "187167"
+      target_node: "157201"
