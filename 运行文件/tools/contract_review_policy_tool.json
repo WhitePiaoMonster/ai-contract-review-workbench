@@ -1,0 +1,237 @@
+{
+  "schema_version": "1.0",
+  "name": "contract_review_policy_tools",
+  "description": "合同评审制度工具集。由 Skill「合同评审流程指引」调用，也可被扣子/Claude/内部系统单独注册。数据源：data/合同评审制度库.sqlite（脱敏版）。",
+  "tools": [
+    {
+      "name": "get_contract_review_guidance",
+      "description": "根据合同类别和三个升级条件（重大/复杂、担保、上报层级），返回确定性的合同评审指引：是否必须评审、会议还是线上、牵头部门、参评部门规则、审批路径、时限、9 项评审清单、8 步流程、归档/上报/问责规则、制度依据和冲突提示。不得由模型自行推断制度结论，必须调用本工具。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "category_no": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 37,
+            "description": "合同类别编号。0 表示未列明/不确定；1–37 对应责任矩阵中的类别。"
+          },
+          "category_name": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "合同类别名称，仅用于展示和校验；以 category_no 为准。"
+          },
+          "is_major": {
+            "type": "boolean",
+            "default": false,
+            "description": "是否属于重大、复杂、存在争议或潜在违约风险的合同。"
+          },
+          "involves_guarantee": {
+            "type": "boolean",
+            "default": false,
+            "description": "是否涉及资产抵押、质押、担保或再担保。为开立履约保函与金融机构签订的合同不属于本项，需在调用前确认。"
+          },
+          "report_level": {
+            "type": "string",
+            "enum": ["none", "company", "group"],
+            "default": "none",
+            "description": "上报层级：none=无需上报；company=上报公司审批；group=上报集团公司/股份公司审批。"
+          },
+          "method_preference": {
+            "type": "string",
+            "enum": ["auto", "online", "meeting"],
+            "default": "auto",
+            "description": "用户对评审方式的偏好。auto=按制度判断；online=希望线上；meeting=希望开会。制度强制会议时，online 会被标记为冲突并按会议处理。"
+          }
+        },
+        "required": ["category_no"]
+      },
+      "response": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "required": { "type": "boolean", "description": "是否必须评审；制度要求所有合同均须评审，恒为 true。" },
+          "method": { "type": "string", "enum": ["meeting+online", "online"] },
+          "method_label": { "type": "string" },
+          "meeting_reasons": { "type": "array", "items": { "type": "string" } },
+          "lead_role": { "type": "string" },
+          "participants_rule": { "type": "string" },
+          "approval_path": { "type": "array", "items": { "type": "string" } },
+          "timeline": {
+            "type": "object",
+            "properties": {
+              "meeting_materials_working_days": { "type": ["integer", "null"] },
+              "online_signoff_working_days": { "type": "integer" },
+              "archive_working_days": { "type": "integer" }
+            }
+          },
+          "checklist": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "seq": { "type": "integer" },
+                "category": { "type": "string" },
+                "item": { "type": "string" },
+                "source_article": { "type": "string" }
+              }
+            }
+          },
+          "process": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "step": { "type": "integer" },
+                "name": { "type": "string" },
+                "owner_role": { "type": "string" },
+                "output": { "type": "string" },
+                "source": { "type": "string" }
+              }
+            }
+          },
+          "rules": {
+            "type": "object",
+            "description": "会议/线上/归档/上报/问责规则，字段与数据源 rules 一致。"
+          },
+          "conflicts": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "用户选择与制度强制要求冲突的提示；为空表示无冲突。"
+          },
+          "citations": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": { "type": "string" },
+                "article": { "type": "string" },
+                "topic": { "type": "string" },
+                "text": { "type": "string" }
+              }
+            }
+          },
+          "disclaimer": { "type": "string" },
+          "meta": {
+            "type": "object",
+            "properties": {
+              "policy_version": { "type": "string" },
+              "desensitized": { "type": "boolean" },
+              "generated_at": { "type": "string" }
+            }
+          }
+        }
+      },
+      "examples": [
+        {
+          "input": {
+            "category_no": 5,
+            "category_name": "项目投资协议",
+            "is_major": true,
+            "involves_guarantee": false,
+            "report_level": "company",
+            "method_preference": "auto"
+          },
+          "output_summary": {
+            "required": true,
+            "method": "meeting+online",
+            "lead_role": "经营开发部门",
+            "approval_path": ["承办部门", "参评部门", "法律合规部门", "首席合规官", "分管领导", "总经理", "法定代表人", "上报公司审批"],
+            "timeline": { "meeting_materials_working_days": 3, "online_signoff_working_days": 3, "archive_working_days": 5 }
+          }
+        },
+        {
+          "input": {
+            "category_no": 28,
+            "category_name": "工程物资采购",
+            "is_major": false,
+            "involves_guarantee": false,
+            "report_level": "none",
+            "method_preference": "auto"
+          },
+          "output_summary": {
+            "required": true,
+            "method": "online",
+            "lead_role": "商务管理部门"
+          }
+        },
+        {
+          "input": {
+            "category_no": 16,
+            "category_name": "融资担保",
+            "is_major": true,
+            "involves_guarantee": true,
+            "report_level": "company",
+            "method_preference": "online"
+          },
+          "output_summary": {
+            "required": true,
+            "method": "meeting+online",
+            "conflicts": ["制度要求先召开评审会，不能仅以线上评审替代（第十七条）"]
+          }
+        }
+      ],
+      "errors": [
+        { "code": "CATEGORY_NOT_FOUND", "message": "category_no 不在 0–37 范围内" },
+        { "code": "DATA_UNAVAILABLE", "message": "制度库不可用；不要编造结论，提示用户联系法律合规部门" }
+      ]
+    },
+    {
+      "name": "search_policy_clauses",
+      "description": "按关键词、条款号或主题检索脱敏后的制度原文。用于回答“制度原文怎么写的”“哪一条规定要开会”“归档时限是多少”，返回条款号、主题、原文和标签。",
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "关键词，例如“担保”“归档”“评审会”“三个工作日”。"
+          },
+          "article": {
+            "type": "string",
+            "description": "可选，精确条款号，例如“第十七条”。"
+          },
+          "tags": {
+            "type": "array",
+            "items": { "type": "string" },
+            "description": "可选，标签过滤，例如 [\"担保\", \"上报\"]。"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 20,
+            "default": 5
+          }
+        },
+        "required": ["query"]
+      },
+      "response": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "id": { "type": "string" },
+            "article": { "type": "string" },
+            "chapter": { "type": "string" },
+            "topic": { "type": "string" },
+            "text": { "type": "string" },
+            "tags": { "type": "array", "items": { "type": "string" } }
+          }
+        }
+      }
+    }
+  ],
+  "implementation": {
+    "reference": "tools/contract_review_policy_tool.py",
+    "data_source": "data/合同评审制度库.sqlite",
+    "runtime": "Python 3.10+，仅标准库",
+    "exposure_options": [
+      "扣子插件：把 reference 的 main() 包成 HTTP 接口，入参/出参按本 schema",
+      "Claude MCP：用 stdio/HTTP 包成 MCP tool，name 与 schema 保持不变",
+      "内部服务：FastAPI/Flask 暴露 POST /contract-review/guidance",
+      "离线演示：demo/合同评审流程指引.html 已用同一份数据实现前端规则引擎"
+    ]
+  }
+}

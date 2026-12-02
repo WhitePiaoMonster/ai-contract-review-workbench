@@ -43,11 +43,13 @@ AI合同审查工作台/
 │  └─ README、01–05 文档、docs、assets
 ├─ HANDOFF.md
 ├─ .gitignore
-├─ .local/                 本地验证小文件，不入 Git
+├─ .local/                 本地桥接脚本与验证 fixture，不入 Git
 └─ README.md
 ```
 
 原始 `Workflow-law_check-draft-5848/` 和 `公司制度/` 不移动、不改、不读，只在资料索引中指向。内部数据、PDF 和 zip 不进入 Git。
+
+运行代码统一存放在 `运行文件/`，测试代码在 `测试文件/`。旧版本和重复副本不在项目内，归档位置为 `D:\Ai-workspace\_归档\AI合同审查工作台\旧版本_2026-12-01`，仅在本机留存，不进入 Git 和交付包，说明见[归档 README](../_归档/AI合同审查工作台/旧版本_2026-12-01/README.md)。
 
 ## 双击使用
 
