@@ -1,0 +1,272 @@
+{
+  "version": "2026-12-20",
+  "note": "全部合同均为虚构样例；quote 必须逐字出现在对应合同正文中。",
+  "severityScale": {
+    "high": "高风险：可能导致重大经济损失、责任失衡或主要权利丧失，必须人工复核。",
+    "medium": "中风险：明显不利或表述模糊，需要谈判修改。",
+    "low": "低风险：建议完善或提示注意。"
+  },
+  "contracts": [
+    {
+      "id": "01",
+      "name": "设备采购合同",
+      "file": "fixtures/01_设备采购合同_虚构样例.md",
+      "stance": "party_a",
+      "focus": ["payment", "acceptance", "liability", "dispute"],
+      "issues": [
+        {
+          "id": "01-01",
+          "severity": "high",
+          "category": "payment",
+          "title": "预付全款 100%",
+          "quote": "合同签订后 3 个工作日内，甲方支付合同总价 100% 作为预付款；乙方收款后 180 日内交货。",
+          "rationale": "甲方在收货前支付全部货款，交货周期长达 180 日，资金占用和履约风险过高。",
+          "suggestion": "改为按进度分期付款，保留不少于 20% 的验收尾款，并要求预付款保函。"
+        },
+        {
+          "id": "01-02",
+          "severity": "medium",
+          "category": "acceptance",
+          "title": "验收期过短且逾期视为合格",
+          "quote": "甲方在到货后 3 日内完成验收，逾期未提出书面异议的，视为验收合格。",
+          "rationale": "3 日验收期不足以完成设备安装调试，逾期视为合格对甲方不利。",
+          "suggestion": "延长验收期至安装调试完成后 15–30 日，并删除“逾期视为验收合格”。"
+        },
+        {
+          "id": "01-03",
+          "severity": "low",
+          "category": "liability",
+          "title": "逾期违约金过低且封顶过低",
+          "quote": "乙方逾期交货的，每逾期一日按合同总价的 0.01% 支付违约金，累计不超过合同总价的 1%。",
+          "rationale": "违约金比例和上限都明显偏低，对乙方缺少约束。",
+          "suggestion": "提高为每日 0.05%–0.1%，上限提高至合同总价的 10%–20%，并保留解除权。"
+        },
+        {
+          "id": "01-04",
+          "severity": "medium",
+          "category": "dispute",
+          "title": "争议由乙方所在地法院管辖",
+          "quote": "因本合同发生的争议，由乙方所在地人民法院管辖。",
+          "rationale": "管辖地对甲方不利，增加维权成本。",
+          "suggestion": "改为甲方所在地法院管辖，或约定中立的仲裁机构。"
+        }
+      ]
+    },
+    {
+      "id": "02",
+      "name": "技术服务合同",
+      "file": "fixtures/02_技术服务合同_虚构样例.md",
+      "stance": "party_a",
+      "focus": ["ip", "acceptance", "liability"],
+      "issues": [
+        {
+          "id": "02-01",
+          "severity": "medium",
+          "category": "ip",
+          "title": "知识产权归属与通用组件复用边界不清",
+          "quote": "乙方在履约过程中形成的全部工作成果及知识产权归甲方所有；乙方有权将通用技术组件用于其他项目。",
+          "rationale": "“通用技术组件”边界未定义，乙方可能据此复用本项目核心成果。",
+          "suggestion": "定义除外组件清单，约定乙方复用不得包含甲方数据、定制模块和衍生成果。"
+        },
+        {
+          "id": "02-02",
+          "severity": "medium",
+          "category": "acceptance",
+          "title": "5 个工作日未反馈视为验收通过",
+          "quote": "甲方应在收到交付成果后 5 个工作日内验收。甲方未在 5 个工作日内反馈的，视为验收通过。",
+          "rationale": "验收期短，逾期视为通过，可能导致问题未被发现即进入下一阶段。",
+          "suggestion": "延长验收期，并明确验收不通过时的整改和重新验收流程。"
+        },
+        {
+          "id": "02-03",
+          "severity": "medium",
+          "category": "liability",
+          "title": "乙方赔偿责任上限仅 5%",
+          "quote": "除故意或重大过失外，乙方对甲方的全部赔偿责任累计不超过合同总价的 5%。",
+          "rationale": "责任上限过低，无法覆盖数据丢失、系统故障等潜在损失。",
+          "suggestion": "提高责任上限，至少覆盖合同总价，并明确数据安全事件不属于责任限制范围。"
+        }
+      ]
+    },
+    {
+      "id": "03",
+      "name": "保密协议",
+      "file": "fixtures/03_保密协议_虚构样例.md",
+      "stance": "party_b",
+      "focus": ["confidentiality", "liability", "termination"],
+      "issues": [
+        {
+          "id": "03-01",
+          "severity": "low",
+          "category": "confidentiality",
+          "title": "保密信息范围过宽",
+          "quote": "本协议所称保密信息，包括双方在合作中知悉或接触到的所有技术、商业、财务、客户及经营信息，无论以何种形式提供。",
+          "rationale": "未排除公开信息、已合法知悉信息和独立开发信息，范围过宽。",
+          "suggestion": "增加常规除外情形（已公开、已合法持有、独立开发、经书面同意披露）。"
+        },
+        {
+          "id": "03-02",
+          "severity": "medium",
+          "category": "confidentiality",
+          "title": "保密期限长达 10 年",
+          "quote": "双方的保密义务自本协议签署之日起持续 10 年，不因合作关系终止而解除。",
+          "rationale": "保密期限长且未区分商业秘密与一般信息，增加长期合规负担。",
+          "suggestion": "区分商业秘密和一般保密信息，一般信息约定 2–3 年。"
+        },
+        {
+          "id": "03-03",
+          "severity": "high",
+          "category": "liability",
+          "title": "每次违约 100 万元且不封顶",
+          "quote": "乙方每违反一次保密义务，应支付人民币 100 万元违约金；造成损失超过违约金的，还应赔偿全部损失。",
+          "rationale": "违约金金额高且按次计算，又叠加全部损失赔偿，明显加重乙方责任。",
+          "suggestion": "设置合理违约金上限，并与实际损失挂钩，避免重复赔偿。"
+        },
+        {
+          "id": "03-04",
+          "severity": "medium",
+          "category": "confidentiality",
+          "title": "返还资料但无需删除备份",
+          "quote": "合作终止后，乙方应将保密资料返还甲方，但无需删除其内部备份。",
+          "rationale": "保留内部备份与保密义务终止后的处置要求冲突，存在持续泄露风险。",
+          "suggestion": "要求删除或销毁全部副本（法律要求保留的除外），并出具书面确认。"
+        }
+      ]
+    },
+    {
+      "id": "04",
+      "name": "房屋租赁合同",
+      "file": "fixtures/04_房屋租赁合同_虚构样例.md",
+      "stance": "party_b",
+      "focus": ["payment", "termination", "service", "dispute"],
+      "issues": [
+        {
+          "id": "04-01",
+          "severity": "high",
+          "category": "payment",
+          "title": "6 个月押金且期满不退",
+          "quote": "乙方应在签约时支付相当于 6 个月租金的押金；租赁期满后，押金不予退还。",
+          "rationale": "押金过高且明确不退，属于明显不公平条款。",
+          "suggestion": "押金降至 1–2 个月租金，租期届满无违约时应全额无息退还。"
+        },
+        {
+          "id": "04-02",
+          "severity": "high",
+          "category": "termination",
+          "title": "甲方可提前 30 日无责解除",
+          "quote": "甲方有权提前 30 日书面通知乙方解除合同，且无需承担任何补偿责任。",
+          "rationale": "单方解除权且无补偿，承租方的经营稳定性无法保障。",
+          "suggestion": "删除甲方无责解除权，或约定提前解除的违约金和搬迁损失补偿。"
+        },
+        {
+          "id": "04-03",
+          "severity": "medium",
+          "category": "service",
+          "title": "主体结构和设备维修均由乙方负责",
+          "quote": "租赁期间，房屋主体结构、水电管线及空调设备的维修由乙方负责。",
+          "rationale": "主体结构及设备自然损耗的维修责任通常应由出租方承担。",
+          "suggestion": "区分自然损耗与人为损坏，主体结构和设备自然损坏由甲方维修。"
+        },
+        {
+          "id": "04-04",
+          "severity": "medium",
+          "category": "dispute",
+          "title": "仲裁地点在甲方所在地",
+          "quote": "双方发生争议，提交甲方所在地仲裁委员会仲裁。",
+          "rationale": "仲裁地点对乙方不利，增加费用和时间成本。",
+          "suggestion": "改为被告所在地或双方约定的中立仲裁机构。"
+        }
+      ]
+    },
+    {
+      "id": "05",
+      "name": "软件开发合同",
+      "file": "fixtures/05_软件开发合同_虚构样例.md",
+      "stance": "party_a",
+      "focus": ["acceptance", "liability", "ip", "payment"],
+      "issues": [
+        {
+          "id": "05-01",
+          "severity": "medium",
+          "category": "acceptance",
+          "title": "验收次数不限",
+          "quote": "乙方完成开发后，甲方有权提出修改意见；乙方应在收到意见后 3 日内完成修改。验收次数不限。",
+          "rationale": "验收次数不限且修改期仅 3 日，范围不清，容易无限返工。",
+          "suggestion": "约定最多两轮免费修改，超出范围另行计价，并设定合理修改期限。"
+        },
+        {
+          "id": "05-02",
+          "severity": "high",
+          "category": "liability",
+          "title": "延期每日 1% 违约金",
+          "quote": "乙方每延期一日，按合同总额的 1% 支付违约金；甲方同意延期书面确认的除外。",
+          "rationale": "每日 1% 的违约金过高且无上限，可能被认定为过分高于损失。",
+          "suggestion": "降低至每日 0.05%–0.1%，设置累计上限，并保留合理宽限期。"
+        },
+        {
+          "id": "05-03",
+          "severity": "medium",
+          "category": "ip",
+          "title": "软件著作权归乙方且甲方不得修改",
+          "quote": "本项目形成的软件著作权归乙方所有，甲方仅享有永久使用权；甲方不得自行修改或委托第三方修改。",
+          "rationale": "甲方付费定制却无法获得著作权和修改权，长期受制于乙方。",
+          "suggestion": "约定定制部分的著作权归甲方，至少保留甲方自行或委托第三方修改的权利。"
+        },
+        {
+          "id": "05-04",
+          "severity": "low",
+          "category": "payment",
+          "title": "开发完成后一次性付款",
+          "quote": "开发完成后一次性支付全部费用。",
+          "rationale": "付款节点单一，缺少预付款、里程碑和验收款安排。",
+          "suggestion": "按里程碑分期支付，保留验收尾款。"
+        }
+      ]
+    },
+    {
+      "id": "06",
+      "name": "竞业限制协议",
+      "file": "fixtures/06_竞业限制协议_虚构样例.md",
+      "stance": "party_b",
+      "focus": ["termination", "payment", "liability"],
+      "issues": [
+        {
+          "id": "06-01",
+          "severity": "high",
+          "category": "termination",
+          "title": "竞业限制期长达 5 年",
+          "quote": "乙方离职后 5 年内，不得在与甲方有竞争关系的任何企业任职，也不得自行经营同类业务。",
+          "rationale": "竞业限制期限过长，过度限制员工就业自由。",
+          "suggestion": "缩短至法律允许的合理期限，并明确竞业范围和地域。"
+        },
+        {
+          "id": "06-02",
+          "severity": "high",
+          "category": "payment",
+          "title": "不支付竞业限制经济补偿",
+          "quote": "甲方无需向乙方支付任何竞业限制经济补偿。",
+          "rationale": "竞业限制没有经济补偿，权利义务明显失衡。",
+          "suggestion": "按月支付不低于当地标准的竞业限制补偿，并约定未支付时乙方可解除竞业义务。"
+        },
+        {
+          "id": "06-03",
+          "severity": "high",
+          "category": "liability",
+          "title": "违约金 50 万元并赔偿全部损失",
+          "quote": "乙方违反本协议的，应支付违约金人民币 50 万元，并赔偿甲方全部损失。",
+          "rationale": "违约金金额高且与全部损失赔偿并行，责任过重。",
+          "suggestion": "降低违约金至合理水平，并明确违约金与损失赔偿的关系。"
+        },
+        {
+          "id": "06-04",
+          "severity": "low",
+          "category": "other",
+          "title": "离职后每季度报告就业情况",
+          "quote": "乙方离职后应每季度向甲方报告就业情况。",
+          "rationale": "报告义务频率较高，需明确报告范围和期限。",
+          "suggestion": "改为仅在竞业限制期内、每半年或变更就业时报告。"
+        }
+      ]
+    }
+  ]
+}

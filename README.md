@@ -17,6 +17,7 @@
 | `00_开始使用/` | 给第一次使用者的双击入口和目录地图 | `读我.md`、`1_看演示.cmd` |
 | `运行文件/` | 离线页面、本机服务、模型适配器、Skill 和脱敏制度库 | `双击启动.cmd`、`双击查看演示.cmd` |
 | `测试文件/` | Node 工程测试与测试说明 | `测试说明.md`、`tests/` |
+| `评测/` | AI 质量评测：黄金集、指标、run_eval、mock 自检报告 | `评测/README.md` |
 | `资料文件/` | SDLC、开发任务与验收记录、参考资料、迁移工具 | `资料文件/README.md` |
 | `AI合同审查工作台_面试作品集/` | 01–05 Markdown 源文件、图片资源和文档构建脚本 | `README.md` |
 
@@ -36,6 +37,12 @@ AI合同审查工作台/
 ├─ 测试文件/
 │  ├─ tests/               Node 工程测试
 │  └─ 测试说明.md
+├─ 评测/
+│  ├─ fixtures/            6 份虚构评测合同
+│  ├─ labels.json          23 个黄金问题
+│  ├─ metrics.mjs          召回、精确、引用命中、高风险召回
+│  ├─ run_eval.mjs         --mock 自检 / --real 真实评测
+│  └─ README.md            指标定义与使用说明
 ├─ 资料文件/
 │  ├─ SDLC/                项目基线、意图、计划和审查记录
 │  ├─ 开发任务与验收记录/  任务与验收记录
@@ -84,17 +91,32 @@ AI合同审查工作台/
 
 ## 测试
 
-当前 104 项 Node 测试在 2026-12-02 基线通过。需要复核时，在项目根目录执行：
+当前 113 项 Node 测试（104 项工程测试 + 9 项评测测试）通过。需要复核时，在项目根目录执行：
 
 ```powershell
 node --check 运行文件/tools/local_contract_review_server.mjs
 node --check 运行文件/tools/deepseek_review_provider.mjs
-node --test 测试文件/tests/contract_review_local.test.mjs 测试文件/tests/contract_review_result.test.mjs 测试文件/tests/local_contract_review_server.test.mjs 测试文件/tests/contract_review_policy_integration.test.mjs
+node --test 测试文件/tests/contract_review_local.test.mjs 测试文件/tests/contract_review_result.test.mjs 测试文件/tests/local_contract_review_server.test.mjs 测试文件/tests/contract_review_policy_integration.test.mjs 测试文件/tests/eval_metrics.test.mjs
 ```
 
 如果本机 Node 支持测试隔离参数，也可加 `--test-isolation=none`；不支持时去掉该参数即可。
 
 Git clone 默认只含受版本控制的文本和虚构 fixture，不含 `运行文件/data/` 等本地数据；D 盘正式项目包含脱敏制度库。缺数据时，集成测试按原断言走安全 404/缺失分支；有数据时验证制度库静态路由。两种布局都不伪造数据、不从其他目录复制内部数据。测试不调用真实 API、不安装依赖。
+
+## AI 质量评测（2026-12-20 新增）
+
+104 项工程测试只能证明“代码没坏”；AI 审查质量看 `评测/`：
+
+```powershell
+# 脚本自检：不调用模型，报告会醒目标注“MOCK 自检，不是质量证据”
+node 评测/run_eval.mjs --mock
+
+# 真实评测：需要 DEEPSEEK_API_KEY，未配置时会明确退出，不调用模型
+$env:DEEPSEEK_API_KEY = "你的测试密钥"
+node 评测/run_eval.mjs --real --out 评测/报告_真实基线.md
+```
+
+评测包含 6 份虚构合同（采购、技术服务、保密、租赁、软件开发、竞业限制）、23 个黄金问题、标注规范与模板。指标包括召回率、精确率、F1、高风险召回、引用逐字命中率、严重度一致率；匹配规则、建议阈值和局限见 [`评测/README.md`](评测/README.md)。当前真实 DeepSeek 基线**尚未运行**，需要产品负责人提供测试密钥。
 
 ## 迁移工具（仅缺本地数据的副本需要）
 
@@ -114,9 +136,10 @@ python 资料文件\整理工具\migrate_local_extras.py --root "D:\Ai-workspace
 - 第一版意图：[`资料文件/SDLC/intent.md`](资料文件/SDLC/intent.md)
 - 开发交接：[`资料文件/HANDOFF.md`](资料文件/HANDOFF.md)；历史段保留原路径和原验证边界，不伪造重跑。
 - 面试作品集：[`AI合同审查工作台_面试作品集/README.md`](AI合同审查工作台_面试作品集/README.md)
+- 质量评测：[`评测/README.md`](评测/README.md)
 
-## 当前验证基线（2026-12-02）
+## 当前验证基线（2026-12-20）
 
-104 项 Node 测试全部通过。PDF 文字层提取改为 4 路并发，120 页合成基准从约 628ms 降到约 156ms；PDF.js、OCR 与解析模块改为 `no-cache` + ETag，重复加载走 304，不再重复传输大文件，策略页面与制度库仍保持 `no-store`。运行代码、测试、作品集源文件和资料目录保持精简后的布局。
+113 项 Node 测试全部通过（含 9 项评测测试）。PDF 文字层提取为 4 路并发，120 页合成基准从约 628ms 降到约 156ms；PDF.js、OCR 与解析模块为 `no-cache` + ETag，重复加载走 304，策略页面与制度库保持 `no-store`。评测脚手架已就绪，mock 自检通过，真实模型质量基线待配置密钥后运行。
 
 历史 86/104 项测试、浏览器 QA、真实 API 和交付包解压记录在 `资料文件/开发任务与验收记录/` 与工作区外 `_归档\AI合同审查工作台\` 中；这些是历史证据，不代表本次重新执行。
