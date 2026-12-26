@@ -12,7 +12,7 @@
       "name": "设备采购合同",
       "file": "fixtures/01_设备采购合同_虚构样例.md",
       "stance": "party_a",
-      "focus": ["payment", "acceptance", "liability", "dispute"],
+      "focus": ["payment", "acceptance", "liability"],
       "issues": [
         {
           "id": "01-01",
@@ -93,7 +93,7 @@
       "name": "保密协议",
       "file": "fixtures/03_保密协议_虚构样例.md",
       "stance": "party_b",
-      "focus": ["confidentiality", "liability", "termination"],
+      "focus": ["liability", "termination"],
       "issues": [
         {
           "id": "03-01",
@@ -138,7 +138,7 @@
       "name": "房屋租赁合同",
       "file": "fixtures/04_房屋租赁合同_虚构样例.md",
       "stance": "party_b",
-      "focus": ["payment", "termination", "service", "dispute"],
+      "focus": ["payment", "termination"],
       "issues": [
         {
           "id": "04-01",
